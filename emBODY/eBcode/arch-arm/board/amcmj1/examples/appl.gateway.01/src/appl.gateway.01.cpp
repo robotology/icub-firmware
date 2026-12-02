@@ -824,13 +824,20 @@ void eventbasedthread_onevent(embot::os::Thread * /*t*/, embot::os::EventMask ev
         continuepax(sv);
 
         // a servo setpoint written w/ OPcubeSERVO (the bench): the driver sends it every cfg.repeatms. the MIT does not wait for the tick
+        // the MIT of the bench (OPcubeMIT) too, and it is copied in IDcubeMIT when it becomes active
         if(cube::State::running == cubedriver::state())
         {
             cube::CUBEservo servo {};
             sv.read(vars::vCubeServo, servo);
             cubedriver::update(servo, now);
+            cube::CUBEmit bench {};
+            sv.read(vars::vCubeBench, bench);
+            if(true == cubedriver::updatemit(bench, now))
+            {
+                sv.write(vars::vCubeMIT, bench, tether::Origin::local);
+            }
         }
-        // the watchdog of both: no command frame (or servo write) for cfg.watchdogms -> disable
+        // the watchdog of all of them: no command frame (or write of the bench) for cfg.watchdogms -> disable
         cubedriver::tick(now);
 
         // the macromotor: no setpoint for mot::watchdog -> idle. w/ the emulation, the model goes on

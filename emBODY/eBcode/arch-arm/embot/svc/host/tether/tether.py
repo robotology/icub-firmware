@@ -9,7 +9,7 @@
 #   python3 tether.py str --cli [--log stream.csv]        the same, as a text summary and a csv file
 #
 # the graphical pages need nicegui (pip install nicegui). the text interface needs nothing. both read and write
-# dictionary.toml, the Dictionary of the board (see below), and use tethercodec.py, which is next to this file.
+# dictionary.toml, the Dictionary of the board (see below), and use ropcodec.py and tetherclient.py, next to this file.
 # install: see README.md in this folder (pip install -e . gives the command `embot-tether`).
 #
 # the dictionary: at startup `rpc` asks the board for the CRC32 of its Dictionary (MGbrowseINFO). if dictionary.toml
@@ -77,7 +77,8 @@ import sys
 import threading
 import time
 
-import tethercodec as rc   # next to this file (or installed w/ it by pip install -e .)
+import ropcodec as rc   # next to this file (or installed w/ it by pip install -e .)
+import tetherclient as tc   # the network side for programs: RpcClient, StreamClient (same folder)
 
 try:
     import readline  # line editing and history for input()
@@ -386,86 +387,17 @@ def rpc_cli(args):
 # ---------------------------------------------------------------------------------------------------------------------
 # rpc, page
 
-class Link:
-    """the rpc socket. transact() is thread safe: the page calls it from worker threads"""
+class Link(tc.RpcClient):
+    """the rpc socket of the page: tetherclient.RpcClient (thread safe, the page calls it from worker threads) plus the
+    log lines that are replayed when a page opens. the Dictionary is synced by rpc_page(), not by the client"""
 
     def __init__(self, ip, port, localport, timeout, tries):
-        self.peer = (ip, port)
-        self.timeout = timeout
-        self.tries = tries
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        rc.bind_or_exit(self.sock, localport)
-        self.sock.connect(self.peer)    # we only receive from the board
-        self.lock = threading.Lock()
-        self.codec = rc.Codec(rc.Protocol())
-        self.protocol = None        # shared by all the pages (browser tabs)
-        self.info = None
+        super().__init__(ip, port, localport, timeout, tries, browse=False)
         self.history = []           # log lines, replayed when a page opens
 
-    def _drain(self):
-        """discards late replies of previous transactions"""
-        self.sock.setblocking(False)
-        try:
-            while True:
-                self.sock.recv(65535)
-        except (BlockingIOError, OSError):
-            pass
-        finally:
-            self.sock.setblocking(True)
 
-    def transact(self, rops, tries=None):
-        """sends rops, returns the decoded reply Frame or None. use tries=1 for what must not be repeated (run)"""
-        frame = self.codec.build_frame(rops)
-        with self.lock:
-            self._drain()
-            for _ in range(tries or self.tries):
-                try:
-                    self.sock.send(frame)
-                except OSError:
-                    continue
-                deadline = time.monotonic() + self.timeout
-                while (left := deadline - time.monotonic()) > 0:
-                    self.sock.settimeout(left)
-                    try:
-                        data = self.sock.recv(65535)
-                    except (socket.timeout, OSError):     # OSError: ICMP port unreachable
-                        break
-                    try:
-                        return self.codec.decode_frame(data)
-                    except rc.ProtocolError:
-                        continue
-        return None
-
-    def set_dictionary(self, proto, info):
-        self.protocol = proto
-        self.info = info
-        self.codec = rc.Codec(proto if proto is not None else rc.Protocol())
-        self.codec.set_limits(info)
-
-
-def reply_of(frame, vid, what):
-    """the say / ack of vid in a reply. raises ProtocolError on no reply, or on a nak (w/ the text of the board)"""
-    if frame is None:
-        raise rc.ProtocolError(f'no reply to {what}')
-    for r in frame.rops:
-        if r.id == vid:
-            if r.cmd == rc.CMD.nak:
-                why = f': {rc.format_text(r.data)}' if r.data else ''
-                raise rc.ProtocolError(f'nak to {what}{why}')
-            if r.cmd in (rc.CMD.say, rc.CMD.ack):
-                return r
-    raise rc.ProtocolError(f'the reply to {what} does not contain it')
-
-
-def transact_all(transact, codec, rops, tries=None):
-    """rops in as many frames as needed (Codec.split): the rops of all the replies, in order. a frame w/out reply is
-    skipped (e.g. only set w/out ack)"""
-    out = []
-    for chunk in codec.split(rops):
-        frame = transact(chunk, tries)
-        if frame is not None:
-            out.extend(frame.rops)
-    return out
+reply_of = tc.reply_of          # the say / ack of an ID in a reply (raises ProtocolError on no reply or nak)
+transact_all = tc.transact_all  # rops in as many frames as needed: the rops of all the replies
 
 
 def decode(spec, data):
@@ -1809,7 +1741,8 @@ def str_page(args):
 
 def where():
     # the files that run: w/ pip install -e they are the ones of the clone that was installed (see README.md)
-    return (f'tether.py {os.path.abspath(__file__)}\ntethercodec.py {os.path.abspath(rc.__file__)}\n'
+    return (f'tether.py {os.path.abspath(__file__)}\nropcodec.py {os.path.abspath(rc.__file__)}\n'
+            f'tetherclient.py {os.path.abspath(tc.__file__)}\n'
             f'ROP protocol {rc.PROTOCOL_VERSION}')
 
 
@@ -1817,7 +1750,7 @@ def main():
     ap = argparse.ArgumentParser(prog='embot-tether', formatter_class=argparse.RawDescriptionHelpFormatter, description='host of TETHER, the diagnostic and operations service '
                                  'of the amcmj1 board (ROP protocol 6): rpc = variables and operations, str = the stream')
     ap.add_argument('--version', action='version', version=where(),
-                    help='which files run (tether.py, tethercodec.py) and the protocol, then exit')
+                    help='which files run (tether.py, ropcodec.py, tetherclient.py) and the protocol, then exit')
     sub = ap.add_subparsers(dest='service', metavar='{rpc,str}', required=True)
 
     common = argparse.ArgumentParser(add_help=False)

@@ -87,7 +87,7 @@ function [st, stlen, info] = fake_amcgtw(cmd, cmd_len, cmd_go, rpc, rpc_go, opts
         end
         posncnt = posncnt + 1;
         f = zeros(16, 1, 'uint8');
-        f(1:16) = sgact_tether_header(6, 0);
+        f(1:16) = sgact_rop_header(6, 0);
         f = put(f, 11, [uint8([cube + cuberun, 0]), bytes(uint16(0)), bytes(uint32(nmit)), bytes(uint32(0))]);
         f = put(f, 12, [bytes(single(pos)), bytes(single(vel)), bytes(single(0.1 * vel)), bytes(int16(30)), bytes(uint16(0)), bytes(uint32(cubecnt))]);
         f = put(f, 16, [bytes(single(0.5 * pax)), bytes(single(-0.5 * pax)), bytes(single(0.25 * pax)), bytes(uint32(paxcnt))]);

@@ -3,7 +3,7 @@ function f = sgact_mit_frame(kp, kd, pos, vel, torque, seq, tus)
 %   the ROP: { opc = set, id = IDcubeMIT, uint16 size = 24 } + kp kd pos vel torque (single), seq (uint32): 24 bytes, no padding
     c = sgact_const();
     f = zeros(c.MIT_FRAME_SIZE, 1, 'uint8');
-    f(1:16) = sgact_tether_header(1, tus);
+    f(1:16) = sgact_rop_header(1, tus);
     f(17) = uint8(c.CMD_SET);
     f(18) = uint8(c.ID_CUBE_MIT);
     f(19:20) = sgact_bytes(uint16(24));

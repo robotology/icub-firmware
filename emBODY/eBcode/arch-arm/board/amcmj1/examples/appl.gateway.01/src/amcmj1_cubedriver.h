@@ -3,8 +3,10 @@
 //
 // the MIT setpoint arrives with the command packets of the Speedgoat (amcmj1_gwlink.h): command() sends it to the motor at
 // once, heartbeat() sends the last one again when a packet carries no MIT. the packets are the clock: the driver does not
-// repeat the MIT by itself. if nothing arrives for cfg.watchdogms the driver sends the disable packet once and stops
-// ("no news = stop"). the servo packets (OPcubeSERVO, for the bench) are different: they are sent again every cfg.repeatms.
+// repeat the MIT of the packets by itself. if nothing arrives for cfg.watchdogms the driver sends the disable packet once and
+// stops ("no news = stop"). the setpoints of the bench are different: the servo packets (OPcubeSERVO) and the MIT of the bench
+// (OPcubeMIT) are sent again every cfg.repeatms by tick(), and their operation, written again before cfg.watchdogms, feeds the
+// watchdog. a MIT of the command packets always takes over a setpoint of the bench.
 // the motor does not ack the packets, so init(), start(), stop() and deinit() complete at once: the only reply is the
 // status frame, decoded by take().
 
@@ -89,6 +91,26 @@ namespace amcmj1::cube {
                inrange(m.vel, -vmax, vmax) && inrange(m.torque, -tmax, tmax);
     }
 
+    // the argument of OPcubeMIT, the MIT of the bench: the same of CUBEmit w/out seq (the operation increments the one of the
+    // shared variable vCubeBench). the operation refuses it out of the limits of the gateway (IDcubeLIMITS): it does not clamp
+    struct MitCmd
+    {
+        float kp {0.0f};                    // [0, 500]
+        float kd {0.0f};                    // [0, 5]
+        float pos {0.0f};                   // rad, +-12.56
+        float vel {0.0f};                   // rad/s, +-30
+        float torque {0.0f};                // N*m, +-32
+
+        constexpr MitCmd() = default;
+        constexpr explicit MitCmd(float k, float d, float p, float v, float t) : kp(k), kd(d), pos(p), vel(v), torque(t) {}
+    };
+
+    constexpr bool valid(const MitCmd &m)
+    {
+        return inrange(m.kp, 0.0f, kpmax) && inrange(m.kd, 0.0f, kdmax) && inrange(m.pos, -pmax, pmax) &&
+               inrange(m.vel, -vmax, vmax) && inrange(m.torque, -tmax, tmax);
+    }
+
     // the servo packets of the manual (sec. 4.1): the meaning of a, b, c depends on the packet
     enum class Servo : uint8_t
     {
@@ -154,7 +176,7 @@ namespace amcmj1::cube {
     };
 
     // the shared variables and the argument of the operations are at most 512 bytes (a ROP carries 512 bytes of data)
-    static_assert(sizeof(CUBEcfg) == 12 && sizeof(CUBEstatus) == 12 && sizeof(CUBEmit) == 24 &&
+    static_assert(sizeof(CUBEcfg) == 12 && sizeof(CUBEstatus) == 12 && sizeof(CUBEmit) == 24 && sizeof(MitCmd) == 20 &&
                   sizeof(ServoCmd) == 16 && sizeof(CUBEservo) == 20 && sizeof(CUBEstate) == 20, "layout of the Cube structs: the host decodes them");
 
 } // namespace amcmj1::cube
@@ -192,8 +214,13 @@ namespace amcmj1::cubedriver {
     // packet "origin" is sent once and does not become the active setpoint
     void update(const amcmj1::cube::CUBEservo &servo, embot::core::Time now);
 
-    // call it at every tick of the gateway thread: it sends again an active servo setpoint, and it disables the motor if
-    // the watchdog expired (the active setpoint is a MIT or a servo one)
+    // the MIT of the bench (OPcubeMIT, the shared variable vCubeBench), call it at every tick of the gateway thread before tick(),
+    // as update(): when seq changes it becomes the active setpoint, is sent at once and then again every cfg.repeatms. a setpoint
+    // that was already there at start() is ignored. true if it became the active one now (the caller copies it in vCubeMIT)
+    bool updatemit(const amcmj1::cube::CUBEmit &bench, embot::core::Time now);
+
+    // call it at every tick of the gateway thread: it sends again an active setpoint of the bench (servo or MIT), and it disables
+    // the motor if the watchdog expired (whatever the active setpoint)
     void tick(embot::core::Time now);
 
     // call it after amcmj1::canbus::rx(): true if at least one status frame arrived since the last call; state is the latest
@@ -207,6 +234,7 @@ namespace amcmj1::cubedriver {
         uint32_t txerrors {0};              // frames that the CAN did not accept, or setpoints out of range
         uint32_t watchdogs {0};             // times the watchdog stopped the motor
         uint32_t discarded {0};             // MIT setpoints dropped right after start()
+        uint32_t bench {0};                 // MIT setpoints of the bench (OPcubeMIT) that became active
         uint32_t status {0};                // 0x29 frames
         uint32_t position32 {0};            // 0x2A frames
         uint32_t starts {0};                // 0x2C frames: the motor has just been powered

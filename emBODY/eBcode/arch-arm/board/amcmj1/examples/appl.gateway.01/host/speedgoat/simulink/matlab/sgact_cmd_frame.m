@@ -12,7 +12,7 @@ function [f, n] = sgact_cmd_frame(mitvalid, mit, mitseq, tvalid, tvalue, tmode, 
     if tvalid
         num = num + 1;
     end
-    f(1:16) = sgact_tether_header(num, tus);
+    f(1:16) = sgact_rop_header(num, tus);
     off = 16;
     if mitvalid
         f(off + 1) = uint8(c.CMD_SET);

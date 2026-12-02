@@ -1,12 +1,12 @@
 """
 The Speedgoat link of amcmj1 seen from the PC: the frames of the commands, rpc and state sockets (amcmj1_gwlink.h).
 
-    streamer / panel  --UDP 5001 commands-->  amcmj1 (tGATEWAY)  --CAN-->  CubeMars (or cubemars_emulator.py)
-    streamer / panel  <--UDP 5003 state-----  amcmj1
-    streamer / panel  --UDP 5002 rpc-------->  amcmj1           run<OPcubeENABLE> ... run<OPmotorMODE, mode>
+    the Speedgoat (or sgact_daemon.py, speedgoat_emulator.py)  --UDP 5001 commands-->  amcmj1 (tGATEWAY)  --CAN-->  CubeMars
+                                                               <--UDP 5003 state-----  amcmj1
+                                                               --UDP 5002 rpc-------->  amcmj1    run<OPcubeENABLE> ... run<OPmotorMODE, mode>
                                                amcmj1  --ICC-->  amc.mot (CM7) -> macromotor
 
-The frames are TETHER frames of protocol 6 (tethercodec.py, in embot/svc/host/tether): the same ones that the Simulink model of the
+The frames are ROP v6 frames (ropcodec.py, in embot/svc/host/tether): the same ones that the Simulink model of the
 Speedgoat sends. every ROP takes 4 bytes of head + its data padded to 4.
 
   commands   set<IDcubeMIT, {kp, kd, pos, vel, torque, seq}>      a frame at every step, also when it has nothing to say
@@ -30,10 +30,10 @@ from collections import namedtuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 try:
-    import tethercodec as rc                        # installed by pip install -e embot/svc/host/tether
+    import ropcodec as rc                        # installed by pip install -e embot/svc/host/tether
 except ImportError:                                 # else from the repo: arch-arm/embot/svc/host/tether
     sys.path.insert(0, os.path.normpath(os.path.join(_HERE, *(['..'] * 6), 'embot', 'svc', 'host', 'tether')))
-    import tethercodec as rc                        # noqa: E402
+    import ropcodec as rc                        # noqa: E402
 
 PORT_CMD, PORT_RPC, PORT_STATE = 5001, 5002, 5003   # the same of appl.gateway.01.cpp (amcmj1::net)
 

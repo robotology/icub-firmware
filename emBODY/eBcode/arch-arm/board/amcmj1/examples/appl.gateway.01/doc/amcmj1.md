@@ -14,7 +14,7 @@ For the service itself, the protocol and how to write your own Dictionary, see `
 
 ```
 ┌─ HOST  (Linux or WSL) ─────────────────────────────────────────────────────────────────┐
-│   embot-tether rpc and embot-tether str share dictionary.toml and tethercodec.py             │
+│   embot-tether rpc and embot-tether str share dictionary.toml and ropcodec.py             │
 │                                                                                        │
 │   ┌────────────────────────┐    ┌────────────────────────┐    ┌──────────────────────┐ │
 │   │ embot-tether rpc          │    │ embot-tether str          │    │ PlotJuggler 4        │ │

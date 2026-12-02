@@ -31,6 +31,18 @@ As above, but instead of steps 5 and 6:
 
 The daemon runs the modes w/ `impl = "matlab"` only, one command frame every 10 ms (`--period-ms`).
 
+## The CubeMars on the bench, w/out the Speedgoat
+
+Steps 1 and 2 above (w/out the real CubeMars), power the board, then:
+
+```
+py emul\cubemars\cubemars_panel.py --backend tether --board 10.0.1.99
+```
+
+ENABLE, then a setpoint in the Servo or MIT tab and Send, STOP. Only the rpc of TETHER (6666): no Speedgoat, no daemon, no
+streamer at the same time (the board refuses the setpoints of the panel while command frames arrive). As a CAN master, w/out
+the board: `--backend can --interface vector --channel 0 --app-name none` (see `emul\cubemars\README.md`).
+
 ## Diagnostics of amc.gtw (any time)
 
 W/ the venv of the host tools active (installed once: `embot/svc/host/quick.startup.md`), from `tether\`:

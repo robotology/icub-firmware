@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-test_host.py - the host tools of TETHER (tethercodec.py, tether.py) against the code of the board running on the PC
+test_host.py - the host tools of TETHER (ropcodec.py, tether.py) against the code of the board running on the PC
 (tether_pcboard, built from test_tether's sources): protocol 6 end to end, w/out a board.
 
     python3 test_host.py ./tether_pcboard
@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', '..', '..', 'embot', 'svc', 'host', 'tether'))   # embot/svc/host/tether
 TETHER = os.path.join(TOOLS, 'tether.py')
 sys.path.insert(0, TOOLS)
-import tethercodec as rc        # noqa: E402
+import ropcodec as rc        # noqa: E402
 
 RPC, STR, HOST = 16666, 17777, 17778        # the ports of the board on the PC, and where this test gets the stream
 passed = failed = 0

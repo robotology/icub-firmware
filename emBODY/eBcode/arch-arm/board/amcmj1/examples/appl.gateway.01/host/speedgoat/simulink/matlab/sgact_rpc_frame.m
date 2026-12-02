@@ -5,7 +5,7 @@ function [f, n] = sgact_rpc_frame(op, ack, arg, sz, tus)
 %   f is c.RPC_FRAME_MAX (44) bytes, n the bytes to send
     c = sgact_const();
     f = zeros(c.RPC_FRAME_MAX, 1, 'uint8');
-    f(1:16) = sgact_tether_header(1, tus);
+    f(1:16) = sgact_rop_header(1, tus);
     opts = 0;
     if ack
         opts = c.OPT_ACK;

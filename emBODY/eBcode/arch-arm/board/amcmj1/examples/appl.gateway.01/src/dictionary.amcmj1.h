@@ -39,7 +39,7 @@ The access is the one seen by the host (RPC). Every variable can be streamed.
 | 0x0A | IDcubeCFG       | `cube::CUBEcfg`      | RO     | changes only with OPcubeINIT                         |
 | 0x0B | IDcubeSTATUS    | `cube::CUBEstatus`   | RO     | written by the gateway thread                               |
 | 0x0C | IDcubeSTATE     | `cube::CUBEstate`    | RO     | pos, vel, current, temp, error of the CubeMars       |
-| 0x0D | IDcubeMIT       | `cube::CUBEmit`      | RO     | the last MIT accepted (after the limits): a copy of what the command packets carry. it is not a way to write it |
+| 0x0D | IDcubeMIT       | `cube::CUBEmit`      | RO     | the last MIT that became active: from the command packets (after the limits) or from OPcubeMIT. it is not a way to write it |
 | 0x0E | IDcubeSERVO     | `cube::CUBEservo`    | RO     | the last servo setpoint, written by OPcubeSERVO      |
 | 0x0F | IDcubeLIMITS    | `gateway::GWlimits`  | RO     | the limits applied to the MIT of the command packets, changed by OPcubeLIMITS |
 | 0x10 | IDpaxTORQUE     | `gateway::PAXtorque` | RO     | the three torques of the PX3Q, sent to the Speedgoat in the state frame |
@@ -51,6 +51,7 @@ The access is the one seen by the host (RPC). Every variable can be streamed.
 | 0x16 | IDmotorTARGET   | `mot::MOTORtarget`   | RO     | the last setpoint used, from the command packets (set<IDmotorTARGET>) |
 | 0x17 | IDmotorSTATUS   | `mot::MOTORstatus`   | RO     | counters of the macromotor: setpoints used and rejected, watchdogs, modes accepted and refused |
 | 0x18 | IDposSTATE      | `pos::POSstate`      | RO     | the position sensor of the joint (SPI encoder, read every 1 ms; emulated until it is wired), sent in the state frame |
+| 0x19 | IDcubeBENCH     | `cube::CUBEmit`      | RO     | the last MIT of the bench, written by OPcubeMIT (which increments seq)  |
 
 ## Operations (ID 0xA0-0xDF)
 
@@ -80,6 +81,7 @@ They run in the RPC thread.
 | 0xD3 | OPcubeLIMITS   | `gateway::GWlimits`      | -                               |
 | 0xD4 | OPpaxENABLE    | -                        | -                               |
 | 0xD5 | OPpaxDISABLE   | -                        | -                               |
+| 0xDA | OPcubeMIT      | `cube::MitCmd`           | - (nak out of IDcubeLIMITS, not running, or while the commands socket is in use) |
 
 Served only on the rpc socket of the gateway (5002), by tGATEWAY, not by TETHER: they are not in the Dictionary.
 
@@ -99,7 +101,7 @@ Served only on the rpc socket of the gateway (5002), by tGATEWAY, not by TETHER:
 #include "embot_svc_tether.h"
 #include "embot_svc_tether_SharedVariables.h"
 #include "amcmj1_paxdriver.h"           // amcmj1::pax: PAXcfg, PAXstatus, PAXvalue, State, Command
-#include "amcmj1_cubedriver.h"         // amcmj1::cube: CUBEcfg, CUBEstatus, CUBEstate, CUBEmit, CUBEservo, ServoCmd
+#include "amcmj1_cubedriver.h"         // amcmj1::cube: CUBEcfg, CUBEstatus, CUBEstate, CUBEmit, CUBEservo, ServoCmd, MitCmd
 #include "amcmj1_gwlink.h"             // amcmj1::gateway: GWlimits, GWstats, GWload, MOTORstate, PAXtorque
 #include "amcmj1_motdriver.h"           // amcmj1::mot: MOTORpids, MOTORsetup, MOTORtarget, MOTORstate, MOTORstatus
 #include "amcmj1_posdriver.h"           // amcmj1::pos: POSstate
@@ -138,7 +140,7 @@ namespace amcmj1::vars {
     inline constexpr tether::Var<cube::CUBEcfg> vCubeCfg {0x0A};                  // RO for rpc: it changes only w/ OPcubeINIT
     inline constexpr tether::Var<cube::CUBEstatus> vCubeStatus {0x0B};            // RO for rpc: written by tGATEWAY
     inline constexpr tether::Var<cube::CUBEstate> vCubeState {0x0C};              // RO for rpc: what the CubeMars tells, written by tGATEWAY
-    inline constexpr tether::Var<cube::CUBEmit> vCubeMIT {0x0D};                  // RO for rpc: the last MIT accepted from the command packets
+    inline constexpr tether::Var<cube::CUBEmit> vCubeMIT {0x0D};                  // RO for rpc: the last MIT that became active (packets or bench)
     inline constexpr tether::Var<cube::CUBEservo> vCubeServo {0x0E};              // RO for rpc: written by OPcubeSERVO
     inline constexpr tether::Var<gateway::GWlimits> vCubeLimits {0x0F};           // RO for rpc: changed only w/ OPcubeLIMITS
     inline constexpr tether::Var<gateway::PAXtorque> vPaxTorque {0x10};           // RO for rpc: Mx My Mz of the PX3Q for the state frame
@@ -150,6 +152,7 @@ namespace amcmj1::vars {
     inline constexpr tether::Var<mot::MOTORtarget> vMotorTarget {0x16};           // RO for rpc: its last setpoint used
     inline constexpr tether::Var<mot::MOTORstatus> vMotorStatus {0x17};           // RO for rpc: its counters
     inline constexpr tether::Var<pos::POSstate> vPosState {0x18};                 // RO for rpc: the position sensor of the joint
+    inline constexpr tether::Var<cube::CUBEmit> vCubeBench {0x19};                // RO for rpc: the MIT of the bench, written by OPcubeMIT
 
 } // namespace amcmj1::vars
 

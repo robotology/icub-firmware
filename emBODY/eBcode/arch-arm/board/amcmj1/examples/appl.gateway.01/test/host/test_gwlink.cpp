@@ -215,6 +215,19 @@ int main(int argc, char **argv)
         check("OPgwFAULT 0: the MIT and the target used again", false == gateway::fault() && mits0 + 1 == cubedriver::mits
               && tg0 + 1 == motdriver::status().targets);
     }
+    {
+        // the commands socket in use: the operations of the bench (OPcubeMIT, OPcubeSERVO) are refused while it is
+        const embot::core::Time t0 {50000000};
+        const cube::CUBEmit m {0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1000};
+        auto f = frame({rop(CMD::set, gateway::ids::cubeMIT, m)}, t0);
+        gateway::oncommands(f.data(), f.size(), t0);
+        check("commands in use: 50 ms after a frame w/ a window of 100 ms", true == gateway::commandsrecent(t0 + 50000, 100));
+        check("commands not in use: 150 ms after a frame w/ a window of 100 ms", false == gateway::commandsrecent(t0 + 150000, 100));
+        std::vector<uint8_t> bad {f};
+        bad.pop_back();
+        gateway::oncommands(bad.data(), bad.size(), t0 + 140000);
+        check("a bad frame does not count as in use", false == gateway::commandsrecent(t0 + 150000, 100));
+    }
     std::printf("%d/%d gateway checks passed\n", total - fails, total);
     return fails;
 }

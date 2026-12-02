@@ -42,7 +42,7 @@ the motor_macro in idle after 100 ms w/out targets.
 | `test_daemon_loopback.py` | daemon + panel client + a fake amc.gtw over UDP on 127.0.0.1: 16 checks. It uses the ports 5001-5003 and 6000-6001 |
 
 The codecs are in `host/shared`: `amc_gtw.py` (the frames of amc.gtw), `sgctl.py` (the link w/ the panel), `sgact_spec.py`
-(the TOML), `tethercodec.py`. A new mode: see "A new mode" in `../simulink/README.md`; here it is a `mode_<name>()` in
+(the TOML), `ropcodec.py`. A new mode: see "A new mode" in `../simulink/README.md`; here it is a `mode_<name>()` in
 `sgact_modes.py`.
 
 Windows firewall: allow Python to receive UDP on 5003 (state of amc.gtw) and 6000 (CTL of the panel).

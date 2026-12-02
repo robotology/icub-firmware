@@ -44,12 +44,12 @@ TETHER
 ├── SharedVariables  thread-safe store, built by the service from the Dictionary
 │                      lock-free for 1, 2, 4 bytes aligned; a mutex for everything else
 │                      clients: remote (the host, RO/RW) · local (the threads of the board)
-└── Host             embot-tether rpc · embot-tether str · tethercodec.py · dictionary.toml
+└── Host             embot-tether rpc · embot-tether str · ropcodec.py · dictionary.toml
 ```
 
 ```
 ┌─ HOST  (Windows or Ubuntu) ────────────────────────────────────────────────────────────┐
-│   embot-tether rpc and embot-tether str share dictionary.toml and tethercodec.py       │
+│   embot-tether rpc and embot-tether str share dictionary.toml and ropcodec.py       │
 │                                                                                        │
 │   ┌────────────────────────┐    ┌────────────────────────┐    ┌──────────────────────┐ │
 │   │ embot-tether rpc       │    │ embot-tether str       │    │ PlotJuggler 4        │ │
@@ -457,7 +457,7 @@ constexpr theTETHERservice::Config config {
 
 ## 6. The host: embot-tether
 
-The client of TETHER on a PC is `embot-tether` (`tether.py` and its codec `tethercodec.py`, in `embot/svc/host/tether`):
+The client of TETHER on a PC is `embot-tether` (`tether.py` and its codec `ropcodec.py`, in `embot/svc/host/tether`):
 `rpc` for the variables and the operations, `str` for the stream, a page in the browser or a text prompt, and PlotJuggler
 for the plots. It needs nothing of the board but its IP: it reads the Dictionary from the board.
 
