@@ -799,6 +799,7 @@ void eventbasedthread_onevent(embot::os::Thread * /*t*/, embot::os::EventMask ev
             ctx.paxtorque.torque[1] = value.torque[1];
             ctx.paxtorque.torque[2] = value.torque[2];
             ctx.paxtorque.counter = value.counter;
+            sv.write(vars::vPaxTorque, ctx.paxtorque, tether::Origin::local);     // IDpaxTORQUE: the same of the state frame
         }
 
         cube::CUBEstate cs {};

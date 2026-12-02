@@ -9,7 +9,7 @@ host/
 ├── tether/       dictionary.toml of amc.gtw, for embot-tether (embot/svc/host/tether): rpc 6666, stream 7777
 ├── emul/         emulators of the devices on the CAN of the amcmj1 (Vector interface)            -> Windows
 │   ├── cubemars/     CubeMars AK70-9: emulator, viewer, bench panel (TETHER rpc, or a CAN master)
-│   └── paxini/       PaXini PX3Q
+│   └── paxini/       PaXini PX3Q: emulator, panel (TETHER rpc, or a CAN master or listener)
 └── speedgoat/    sgact, the Speedgoat actuator                                                  -> Windows + Speedgoat
     ├── sgact_panel.toml   devices, config of the motor_macro, modes, parameters, plots: one file for the three below
     ├── panel/        sgact_panel.py: the window that drives sgact
@@ -25,14 +25,16 @@ Who talks to whom:
                                                                             <--state 5003-----         |       --SPI-->  sensor_position
   embot-tether   --rpc 6666 / stream 7777 (diagnostics, any time)------------------------------------->
   cubemars_panel.py --rpc 6666 (bench: OPcubeENABLE, OPcubeSERVO, OPcubeMIT ...)----------------------->
+  px3q_panel.py     --rpc 6666 (OPpaxENABLE, OPpaxINIT, IDpaxSTATUS, IDpaxTORQUE)-------------------------->
 ```
 
-The bench panel of the CubeMars uses only the rpc of TETHER: the commands socket 5001 belongs to the Speedgoat, and amc.gtw
-refuses the setpoints of the bench (OPcubeMIT, OPcubeSERVO) while command frames arrive.
+The bench panels (CubeMars, PX3Q) use only the rpc of TETHER: the commands socket 5001 belongs to the Speedgoat, and amc.gtw
+refuses the setpoints of the bench of the CubeMars (OPcubeMIT, OPcubeSERVO) while command frames arrive.
 
 The codec of the ROP protocol (v6), `ropcodec.py`, and the client of TETHER for programs, `tetherclient.py`, are not here:
 they are in `embot/svc/host/tether` w/ `tether.py`, the host of the service. `amc_gtw.py` (ROP v6 frames of the Speedgoat
-link) imports `ropcodec.py` from there, `emul/cubemars/cubelink.py` imports `tetherclient.py` (or both from the venv, after
+link) imports `ropcodec.py` from there, `emul/cubemars/cubelink.py` and `emul/paxini/paxlink.py` import `tetherclient.py`
+(or both from the venv, after
 `pip install -e embot/svc/host/tether`).
 
 | file in `shared/` | what it is | used by |
@@ -59,7 +61,8 @@ Windows firewall: allow Python to receive UDP on 5003 (daemon, streamer), 6000 (
 
 Tests w/out hardware:
 
-    the bench panel of the CubeMars against amc.gtw on the PC: ../test/host (tether_pcgateway, test_cubelink.py)
+    the bench panels against amc.gtw on the PC: ../test/host (tether_pcgateway, test_cubelink.py, test_paxlink.py)
+    py emul\paxini\test_paxlink_can.py              # the CAN link of the PX3Q panel against the emulator
 
     py speedgoat\emul\test_sgact_supervisor.py      # the supervisor of the daemon; writes speedgoat/simulink/tests/parity_trace.txt.gz
     py speedgoat\emul\test_daemon_loopback.py       # daemon + panel client + a fake amc.gtw over UDP on 127.0.0.1

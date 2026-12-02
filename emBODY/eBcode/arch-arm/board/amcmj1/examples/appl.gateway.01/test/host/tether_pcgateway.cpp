@@ -1,15 +1,18 @@
-// test/host: amc.gtw on the PC for the CubeMars. the TETHER of amc.gtw (theRPCmanager, theSTRmanager, the Dictionary of
-// dictionary.amcmj1.cpp), the driver of the CubeMars (amcmj1_cubedriver.cpp) and the commands socket of the Speedgoat link
-// (amcmj1_gwlink.cpp) on UDP sockets of linux, w/out the RTOS: so the host tools (cubelink.py, cubemars_panel.py,
-// tetherclient.py, tether.py) can be tested against the real code of the board, w/out a board.
+// test/host: amc.gtw on the PC for the CubeMars and the PX3Q. the TETHER of amc.gtw (theRPCmanager, theSTRmanager, the
+// Dictionary of dictionary.amcmj1.cpp), the drivers of the CubeMars and of the PX3Q (amcmj1_cubedriver.cpp,
+// amcmj1_paxdriver.cpp) and the commands socket of the Speedgoat link (amcmj1_gwlink.cpp) on UDP sockets of linux, w/out the
+// RTOS: so the host tools (cubelink.py, cubemars_panel.py, paxlink.py, px3q_panel.py, tetherclient.py, tether.py) can be
+// tested against the real code of the board, w/out a board.
 //
 //   ./tether_pcgateway [rpcport=6666] [streamport=7777] [hostport=7777] [cmdport=5001] [seconds=0 (forever)]
 //
-// what the gateway thread does (appl.gateway.01.cpp) is done here for the CubeMars only: the events of the operations
-// (OPcubeINIT ... OPcubeLIMITS), the tick of 10 ms (the setpoints of the bench, the watchdog, IDcubeMIT, IDcubeSTATUS) and the
-// command frames (gateway::oncommands()). the CAN is the stub of embot_hw_can.h: a small model of the motor reads the frames
-// sent by the driver and gives IDcubeSTATE (the speed follows the last velocity or MIT, the position integrates it).
-// no PX3Q, no macromotor, no state frame.
+// what the gateway thread does (appl.gateway.01.cpp) is done here for the CubeMars and the PX3Q: the events of the operations
+// (OPcubeINIT ... OPcubeLIMITS, OPpaxINIT ... OPpaxDISABLE), the tick of 10 ms (the setpoints of the bench, the watchdog,
+// IDcubeMIT, IDcubeSTATUS, the timeout of the acks of the PX3Q), the CAN rx (IDpaxVALUE, IDpaxTORQUE) and the command frames
+// (gateway::oncommands()). the CAN is the stub of embot_hw_can.h: two small models read the frames sent by the drivers. the
+// motor gives IDcubeSTATE (the speed follows the last velocity or MIT, the position integrates it). the sensor (id 0x7F)
+// acks stop, getVersion ("v0.pc"), setRate, start and streams three sines at the rate it was given.
+// no macromotor, no state frame.
 
 #include "embot_svc_tether_ROP.h"
 #include "embot_svc_tether_SharedVariables.h"
@@ -21,6 +24,7 @@
 #include "dictionary.amcmj1.h"
 #include "amcmj1_gateway.h"
 #include "amcmj1_cubedriver.h"
+#include "amcmj1_paxdriver.h"
 #include "amcmj1_gwlink.h"
 #include "amcmj1_canbus.h"
 
@@ -30,8 +34,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 
@@ -42,10 +48,20 @@ namespace embot::svc {
     LEDh &theLEDmanager::get(embot::hw::LED) { static LEDh l {}; return l; }
 }
 
+// the bus: the drivers attach their consumer, rx() gives them the frames that the models of the devices put in rxframes()
 namespace amcmj1::canbus {
+    namespace {
+        std::vector<Consumer> &consumers() { static std::vector<Consumer> c {}; return c; }
+    }
+    Frames &rxframes() { static Frames f {}; return f; }
     bool open(const embot::core::Callback &) { return true; }
-    bool attach(Consumer) { return true; }
-    void rx() {}
+    bool attach(Consumer consumer) { consumers().push_back(consumer); return true; }
+    void rx()
+    {
+        Frames &f {rxframes()};
+        for(auto c : consumers()) { c(f); }
+        f.clear();
+    }
     Stats stats() { return Stats {}; }
 }
 
@@ -144,8 +160,120 @@ namespace {
         }
     }
 
+    // ---- the gateway thread, for the PX3Q (appl.gateway.01.cpp: report, publishstate, enablepax, disablepax, continuepax)
+
+    void report(tether::SharedVariables &sv, pax::Command c, bool accepted)
+    {
+        sv.update(vars::vPaxStatus, [c, accepted](pax::PAXstatus &st)
+        {
+            st.lastcommand = c;
+            if(accepted) { st.commands++; } else { st.errors++; }
+        }, tether::Origin::local);
+    }
+
+    void publishstate(tether::SharedVariables &sv)
+    {
+        static pax::State last {pax::State::off};
+        const pax::State s {paxdriver::state()};
+        if(s == last) { return; }
+        last = s;
+        sv.update(vars::vPaxStatus, [s](pax::PAXstatus &st)
+        {
+            st.state = s;
+            if(pax::State::error == s) { st.errors++; }
+        }, tether::Origin::local);
+    }
+
+    bool paxwanted {false};
+
+    bool enablepax(tether::SharedVariables &sv)
+    {
+        paxwanted = true;
+        if(pax::State::error == paxdriver::state()) { report(sv, pax::Command::deinit, paxdriver::deinit()); }
+        switch(paxdriver::state())
+        {
+            case pax::State::running: { paxwanted = false; return true; }
+            case pax::State::busy: { return true; }
+            case pax::State::initialised:
+            {
+                const bool ok {paxdriver::start()};
+                report(sv, pax::Command::start, ok);
+                paxwanted = ok;
+                return ok;
+            }
+            case pax::State::off:
+            {
+                pax::PAXcfg cfg {};
+                sv.read(vars::vPaxCfg, cfg);
+                const bool ok {paxdriver::init(cfg)};
+                report(sv, pax::Command::init, ok);
+                paxwanted = ok;
+                return ok;
+            }
+            default: { paxwanted = false; return false; }
+        }
+    }
+
+    bool disablepax(tether::SharedVariables &sv)
+    {
+        paxwanted = false;
+        if(pax::State::running != paxdriver::state()) { return true; }
+        const bool ok {paxdriver::stop()};
+        report(sv, pax::Command::stop, ok);
+        return ok;
+    }
+
+    void continuepax(tether::SharedVariables &sv)
+    {
+        if(false == paxwanted) { return; }
+        switch(paxdriver::state())
+        {
+            case pax::State::initialised: { paxwanted = false; report(sv, pax::Command::start, paxdriver::start()); } break;
+            case pax::State::busy: {} break;
+            default: { paxwanted = false; } break;
+        }
+    }
+
+    void onpaxevents(tether::SharedVariables &sv, embot::os::Event e)
+    {
+        auto has = [e](embot::os::Event x) { return 0 != (e & x); };
+        if(has(gateway::evtPAXinit))
+        {
+            pax::PAXcfg cfg {};
+            sv.read(vars::vPaxCfg, cfg);
+            report(sv, pax::Command::init, paxdriver::init(cfg));
+        }
+        if(has(gateway::evtPAXstart)) { report(sv, pax::Command::start, paxdriver::start()); }
+        if(has(gateway::evtPAXstop)) { report(sv, pax::Command::stop, paxdriver::stop()); }
+        if(has(gateway::evtPAXdeinit)) { report(sv, pax::Command::deinit, paxdriver::deinit()); }
+        if(has(gateway::evtPAXenable)) { enablepax(sv); }
+        if(has(gateway::evtPAXdisable)) { disablepax(sv); }
+    }
+
+    // after the CAN rx: as in appl.gateway.01.cpp, IDpaxVALUE and IDpaxTORQUE
+    void canrx(tether::SharedVariables &sv)
+    {
+        canbus::rx();
+        continuepax(sv);
+        pax::PAXvalue value {};
+        if(true == paxdriver::take(value))
+        {
+            sv.write(vars::vPaxValue, value, tether::Origin::local);
+            gateway::PAXtorque t {};
+            t.torque[0] = value.torque[0];
+            t.torque[1] = value.torque[1];
+            t.torque[2] = value.torque[2];
+            t.counter = value.counter;
+            sv.write(vars::vPaxTorque, t, tether::Origin::local);
+        }
+        publishstate(sv);
+    }
+
     void tick(tether::SharedVariables &sv, embot::core::Time now)
     {
+        paxdriver::tick(now);
+        continuepax(sv);
+        publishstate(sv);
         if(cube::State::running == cubedriver::state())
         {
             cube::CUBEservo servo {};
@@ -183,11 +311,77 @@ namespace {
         return static_cast<float>(x) * (hi - lo) / static_cast<float>((1u << bits) - 1u) + lo;
     }
 
-    void model(Model &m, tether::SharedVariables &sv, float dt)
+    // ---- a small model of the PX3Q, id 0x7F: the acks of its commands, then the stream
+
+    struct Sensor
+    {
+        static constexpr uint32_t id {0x7F};
+        bool streaming {false};
+        uint32_t ratehz {100};
+        uint64_t next {0};
+        uint64_t n {0};
+    };
+
+    void put(uint32_t canid, const uint8_t *d)
+    {
+        uint8_t data[8] {};
+        std::memcpy(data, d, 8);
+        canbus::rxframes().push_back(embot::hw::can::Frame(canid, 8, data));
+    }
+
+    void sensorcommand(Sensor &x, const embot::hw::can::Frame &f)
+    {
+        if((f.id != 0x200 + Sensor::id) || (f.size < 2))
+        {
+            return;                                                 // another id: no PX3Q there, no ack
+        }
+        const uint8_t cmd {f.data[0]};
+        uint8_t r[8] {0, cmd, 0, 0, 0, 0, 0, 0};
+        switch(cmd)
+        {
+            case 0x04: { x.streaming = false; } break;              // stop
+            case 0x07: { std::memcpy(&r[2], "v0.pc", 5); } break;   // getVersion
+            case 0x02:                                              // setRate, arg = Hz / 4
+            {
+                if((0 == f.data[1]) || (f.data[1] > 250)) { r[0] = 1; } else { x.ratehz = 4u * f.data[1]; }
+            } break;
+            case 0x03: { x.streaming = true; x.next = embot::core::now(); } break;  // start: the ack, then the stream
+            default: { r[0] = 1; } break;
+        }
+        put(0x180 + Sensor::id, r);
+    }
+
+    void sensorstream(Sensor &x, uint64_t now)
+    {
+        if(false == x.streaming) { return; }
+        const uint64_t period {1000000u / x.ratehz};
+        int burst {0};
+        while((now >= x.next) && (burst++ < 50))
+        {
+            const float t {static_cast<float>(x.n++) / static_cast<float>(x.ratehz)};
+            const float v[4] {3.0f * std::sin(6.2831853f * 1.0f * t), 3.0f * std::sin(6.2831853f * 2.0f * t),
+                              3.0f * std::sin(6.2831853f * 3.0f * t), 0.0f};
+            uint8_t a[8] {};
+            uint8_t b[8] {};
+            std::memcpy(a, &v[0], 8);
+            std::memcpy(b, &v[2], 8);
+            put(0x280 + Sensor::id, a);
+            put(0x380 + Sensor::id, b);
+            x.next += period;
+        }
+        if(now > x.next + 100000u) { x.next = now; }                // far behind: no burst
+    }
+
+    void model(Model &m, Sensor &x, tether::SharedVariables &sv, float dt)
     {
         constexpr float erpm2rads {6.283185307f / 60.0f / (14.0f * 9.0f)};
         for(const auto &f : embot::hw::can::sent())
         {
+            if(false == f.isextended())
+            {
+                sensorcommand(x, f);                                // the PX3Q speaks standard ids
+                continue;
+            }
             const uint32_t packet {f.id >> 8};
             if(3 == packet)                                         // velocity, int32 ERPM big endian
             {
@@ -255,6 +449,7 @@ int main(int argc, char **argv)
     gateway::thread = &gw;
     gateway::sharedvars = &vars;
     cubedriver::open();
+    paxdriver::open();
 
     const int srpc {opensocket(rpcport)};
     const int sstr {opensocket(strport)};
@@ -267,6 +462,7 @@ int main(int argc, char **argv)
     uint64_t next {0};
     uint64_t nexttick {0};
     Model m {};
+    Sensor sensor {};
     const uint64_t end {(seconds > 0) ? static_cast<uint64_t>(seconds) * 1000000u + nowus() : 0};
     for(;;)
     {
@@ -325,13 +521,26 @@ int main(int argc, char **argv)
         if(0 != e)
         {
             onevents(vars, e);
+            onpaxevents(vars, e);
             publishcube(vars);
+        }
+        // the commands sent to the PX3Q get their acks at once, the stream follows the clock
+        for(const auto &f : embot::hw::can::sent())
+        {
+            if(false == f.isextended()) { sensorcommand(sensor, f); }
+        }
+        std::vector<embot::hw::can::Frame> &sent {embot::hw::can::sent()};
+        sent.erase(std::remove_if(sent.begin(), sent.end(), [](const embot::hw::can::Frame &f) { return false == f.isextended(); }), sent.end());
+        sensorstream(sensor, now);
+        if(false == canbus::rxframes().empty())
+        {
+            canrx(vars);
         }
         if(now >= nexttick)
         {
             nexttick = now + 10 * embot::core::time1millisec;
             tick(vars, now);
-            model(m, vars, 0.01f);
+            model(m, sensor, vars, 0.01f);
         }
 
         const uint64_t period {str.period()};

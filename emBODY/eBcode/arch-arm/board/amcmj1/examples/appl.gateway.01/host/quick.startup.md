@@ -43,6 +43,18 @@ ENABLE, then a setpoint in the Servo or MIT tab and Send, STOP. Only the rpc of 
 streamer at the same time (the board refuses the setpoints of the panel while command frames arrive). As a CAN master, w/out
 the board: `--backend can --interface vector --channel 0 --app-name none` (see `emul\cubemars\README.md`).
 
+## The PX3Q on the bench, w/out the Speedgoat
+
+Step 3 above (w/out the real PX3Q), power the board, then:
+
+```
+py emul\paxini\px3q_panel.py --backend tether --board 10.0.1.99
+```
+
+ENABLE: the three torques and the plot of the last 10 s, DISABLE. As a CAN master w/out the board: `--backend can --interface
+vector --channel 0 --app-name none`; only to watch the bus while the board drives the sensor: add `--listen`
+(see `emul\paxini\README.md`).
+
 ## Diagnostics of amc.gtw (any time)
 
 W/ the venv of the host tools active (installed once: `embot/svc/host/quick.startup.md`), from `tether\`:
