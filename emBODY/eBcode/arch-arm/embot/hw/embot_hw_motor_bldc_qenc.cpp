@@ -77,11 +77,6 @@ namespace embot::hw::motor::bldc::qenc {
             void load(const Mode& mo)
             {
                 mode = mo;
-                
-                if(mode.resolution <= 0)
-                {
-                    mode.resolution = 1;
-                }
             }
         };
         
@@ -144,11 +139,15 @@ namespace embot::hw::motor::bldc::qenc {
               
         _enc_internals._items[embot::core::tointegral(m)].load(mode);        
                                    
-        embot::hw::motor::bldc::qenc::bsp::getBSP().start(m, mode);
-           
-        _enc_internals._items[embot::core::tointegral(m)].started = true;
-        
-        return true;
+        const bool started = embot::hw::motor::bldc::qenc::bsp::getBSP().start(m, mode);
+
+        _enc_internals._items[embot::core::tointegral(m)].started = started;
+        if(false == started)
+        {
+             _enc_internals._items[embot::core::tointegral(m)].mode.clear();
+        }
+
+        return started;
     }
 
     
