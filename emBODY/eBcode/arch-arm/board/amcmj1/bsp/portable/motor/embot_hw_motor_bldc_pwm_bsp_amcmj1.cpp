@@ -171,8 +171,8 @@ namespace embot::hw::motor::bldc::pwm::bsp {
     
     const TIMconfig & BSP::timconfig() const
     {
-        constexpr pwmFREQ pwmfreq {pwmFREQ::kHz050dot0};
-        //constexpr pwmFREQ pwmfreq {pwmFREQ::kHz066dot6};
+        //constexpr pwmFREQ pwmfreq {pwmFREQ::kHz050dot0};
+        constexpr pwmFREQ pwmfreq {pwmFREQ::kHz066dot6};
         //constexpr pwmFREQ pwmfreq {pwmFREQ::kHz097dot6};        
         //constexpr pwmFREQ pwmfreq {pwmFREQ::kHz100dot0};
         

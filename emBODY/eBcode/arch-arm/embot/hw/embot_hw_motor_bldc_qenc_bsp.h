@@ -51,14 +51,15 @@ namespace embot::hw::motor::bldc::qenc::bsp {
         //   2 ore 4 ticks at each AB detection.
         //   this step is is called ticks-per-pulse.
         // - ticks express the accumulation of values of the TIM register across multiple turns. 
-        //   It is a a multiple of ticks-per-pulse, increases with clockwise rotation and decreases anticlockwise.
+        //   Logical direction follows the sign of Mode::resolution; negative resolution reverses it.
         // - angle is the cumulative angle since start() is called. So, suppose that start() is called when rotor is
         //   90 degrees off the stator, then when a clockwise rotation meets the Z index angle() is +270 degrees.
         //   And if instead we go anticlockwise angle() is -90 degrees when we meet the Z index.
-        //   angle is related to ticks in this way:
+        //   Negative Mode::resolution reverses current and captured-index angles alike.
+        //   angle is related to logical ticks in this way:
         //   angle = ticks * (360.0 / ( ticksperpulse * pulsesperrevolution ))    
         
-        uint32_t pulsesperrevolution(embot::hw::MOTOR m) const; // gets the Mode::resolution in pulses per revolution (PPR in datasheet)
+        uint32_t pulsesperrevolution(embot::hw::MOTOR m) const; // gets the magnitude of Mode::resolution (PPR in datasheet)
         uint8_t ticksperpulse(embot::hw::MOTOR m) const;        // gets the internally used ticksperpulse (2 or 4)       
         int64_t ticks(embot::hw::MOTOR m) const;                // cumulative timer ticks (multiple of ticksperpulse)
         int64_t pulses(embot::hw::MOTOR m) const;               // number of AB pulses
