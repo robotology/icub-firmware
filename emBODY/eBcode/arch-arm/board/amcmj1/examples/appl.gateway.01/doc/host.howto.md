@@ -1,6 +1,6 @@
 # TETHER host: how to install and run
 
-`embot-tether` (`tether.py` and `tethercodec.py`) is in `embot/svc/host/tether`; install it once w/ `pip install -e` (see the
+`embot-tether` (`tether.py` and `ropcodec.py`) is in `embot/svc/host/tether`; install it once w/ `pip install -e` (see the
 `README.md` there, for Windows 11 and Ubuntu 24.04 / 26.04). Python 3.11 or later is required.
 
 ## Install (once)

@@ -18,4 +18,4 @@ dependencies = ["nicegui"]          # only for the pages: the text interface (--
 embot-tether = "tether:main"
 
 [tool.setuptools]
-py-modules = ["tether", "tethercodec"]
+py-modules = ["tether", "ropcodec", "tetherclient"]

@@ -8,8 +8,8 @@ host/
 ├── shared/       the codecs of the links and the reader of sgact_panel.toml, imported by the tools below
 ├── tether/       dictionary.toml of amc.gtw, for embot-tether (embot/svc/host/tether): rpc 6666, stream 7777
 ├── emul/         emulators of the devices on the CAN of the amcmj1 (Vector interface)            -> Windows
-│   ├── cubemars/     CubeMars AK70-9: emulator, viewer, bench panel over TETHER
-│   └── paxini/       PaXini PX3Q
+│   ├── cubemars/     CubeMars AK70-9: emulator, viewer, bench panel (TETHER rpc, or a CAN master)
+│   └── paxini/       PaXini PX3Q: emulator, panel (TETHER rpc, or a CAN master or listener)
 └── speedgoat/    sgact, the Speedgoat actuator                                                  -> Windows + Speedgoat
     ├── sgact_panel.toml   devices, config of the motor_macro, modes, parameters, plots: one file for the three below
     ├── panel/        sgact_panel.py: the window that drives sgact
@@ -24,14 +24,22 @@ Who talks to whom:
                  <--STATUS 6001--                                           --rpc 5002------->         |       --ICC-->  amc.mot (CM7) -> motor_macro
                                                                             <--state 5003-----         |       --SPI-->  sensor_position
   embot-tether   --rpc 6666 / stream 7777 (diagnostics, any time)------------------------------------->
+  cubemars_panel.py --rpc 6666 (bench: OPcubeENABLE, OPcubeSERVO, OPcubeMIT ...)----------------------->
+  px3q_panel.py     --rpc 6666 (OPpaxENABLE, OPpaxINIT, IDpaxSTATUS, IDpaxTORQUE)-------------------------->
 ```
 
-The TETHER codec, `tethercodec.py`, is not here: it is in `embot/svc/host/tether` w/ `tether.py`, the host of the
-service. `amc_gtw.py` imports it from there (or from the venv, after `pip install -e embot/svc/host/tether`).
+The bench panels (CubeMars, PX3Q) use only the rpc of TETHER: the commands socket 5001 belongs to the Speedgoat, and amc.gtw
+refuses the setpoints of the bench of the CubeMars (OPcubeMIT, OPcubeSERVO) while command frames arrive.
+
+The codec of the ROP protocol (v6), `ropcodec.py`, and the client of TETHER for programs, `tetherclient.py`, are not here:
+they are in `embot/svc/host/tether` w/ `tether.py`, the host of the service. `amc_gtw.py` (ROP v6 frames of the Speedgoat
+link) imports `ropcodec.py` from there, `emul/cubemars/cubelink.py` and `emul/paxini/paxlink.py` import `tetherclient.py`
+(or both from the venv, after
+`pip install -e embot/svc/host/tether`).
 
 | file in `shared/` | what it is | used by |
 |---|---|---|
-| `amc_gtw.py` | the frames of amc.gtw: commands (MIT, target of the motor_macro), rpc (with argument), state (w/ the position sensor) | sgact_daemon.py, speedgoat_emulator.py, cubetether.py, the tests, make_golden.py |
+| `amc_gtw.py` | the frames of amc.gtw: commands (MIT, target of the motor_macro), rpc (with argument), state (w/ the position sensor) | sgact_daemon.py, speedgoat_emulator.py, the tests, make_golden.py |
 | `sgctl.py` | the link panel <-> sgact, version 4: CTL (100 bytes, flags bit 0 EXTFAULT), STATUS (104 bytes), the Client of the panel | sgact_panel.py, sgact_daemon.py, the tests, make_golden.py |
 | `sgact_spec.py` | the reader of `speedgoat/sgact_panel.toml` | sgact_panel.py, sgact_daemon.py, speedgoat_emulator.py (`--mm`), gen_sgact_spec.py |
 
@@ -52,6 +60,9 @@ Ports of the board: 5001 commands, 5002 rpc, 5003 state (sent to the IP that sen
 Windows firewall: allow Python to receive UDP on 5003 (daemon, streamer), 6000 (daemon) and 6001 (panel).
 
 Tests w/out hardware:
+
+    the bench panels against amc.gtw on the PC: ../test/host (tether_pcgateway, test_cubelink.py, test_paxlink.py)
+    py emul\paxini\test_paxlink_can.py              # the CAN link of the PX3Q panel against the emulator
 
     py speedgoat\emul\test_sgact_supervisor.py      # the supervisor of the daemon; writes speedgoat/simulink/tests/parity_trace.txt.gz
     py speedgoat\emul\test_daemon_loopback.py       # daemon + panel client + a fake amc.gtw over UDP on 127.0.0.1

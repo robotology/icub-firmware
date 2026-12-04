@@ -1,5 +1,5 @@
 // test/host: a board on the PC. the TETHER of amcmj1-svc-demo (theRPCmanager, theSTRmanager, the Dictionary) on two UDP
-// sockets of linux, w/out the RTOS: so the host tools (tether.py, tethercodec.py) can be tested against the real code
+// sockets of linux, w/out the RTOS: so the host tools (tether.py, ropcodec.py) can be tested against the real code
 // of the board.
 //
 //   ./tether_pcboard [rpcport=6666] [streamport=7777] [hostport=7777] [seconds=0 (forever)]

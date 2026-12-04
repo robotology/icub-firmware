@@ -30,3 +30,33 @@ namespace embot::os::rtos {
         bool taken_ {false};
     };
 }
+
+// CriticalSection and Atomic of embot_os_rtos.h, as on a single-thread PC w/ atomic instructions
+#include <atomic>
+#include <type_traits>
+namespace embot::os::rtos {
+    class CriticalSection
+    {
+    public:
+        explicit CriticalSection() = default;
+        CriticalSection(const CriticalSection&) = delete;
+        CriticalSection& operator=(const CriticalSection&) = delete;
+    };
+
+    template<typename T>
+    class Atomic
+    {
+        static_assert(std::is_trivially_copyable_v<T> && (sizeof(T) <= 4), "Atomic holds a trivially copyable value of at most 4 bytes");
+    public:
+        constexpr explicit Atomic(T v) : value_(v) {}
+        Atomic(const Atomic&) = delete;
+        Atomic& operator=(const Atomic&) = delete;
+        T load(std::memory_order order = std::memory_order_seq_cst) const { return value_.load(order); }
+        void store(T v, std::memory_order order = std::memory_order_seq_cst) { value_.store(v, order); }
+        T add(T v, std::memory_order order = std::memory_order_seq_cst) { return value_.fetch_add(v, order); }
+        T exchange(T v, std::memory_order order = std::memory_order_seq_cst) { return value_.exchange(v, order); }
+        bool compare_exchange(T &expected, T desired, std::memory_order order = std::memory_order_seq_cst) { return value_.compare_exchange_strong(expected, desired, order); }
+    private:
+        std::atomic<T> value_;
+    };
+}

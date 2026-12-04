@@ -1,7 +1,7 @@
 function c = sgact_const()
 %SGACT_CONST the constants of sgact, the Speedgoat side of the link to amc.gtw and to the panel
 %   keep them aligned with host/shared/sgctl.py and emul/sgact_supervisor.py (panel link, supervisor),
-%   host/shared/amc_gtw.py (gateway link) and embot/svc/host/tether/tethercodec.py (TETHER frames).
+%   host/shared/amc_gtw.py (gateway link) and embot/svc/host/tether/ropcodec.py (ROP v6 frames).
 %   devices, actions, modes and their parameters: sgact_panel.toml -> sgact_spec.m. the network: sgact_netcfg.m
 
     % ---- timing of the model
@@ -17,7 +17,7 @@ function c = sgact_const()
     c.MMCFG_N = 14;                 % the config of the motor_macro: curkp curki curkd velkp velki velkd nominal peak overload
                                     % flags poles entlr rotencres rotindexoff (sgact_spec.py: MMCFG_NAMES)
 
-    % ---- TETHER frames of protocol 6 (tethercodec.py): header + ROPs { opc, id, uint16 size } + data padded to 4
+    % ---- ROP v6 frames (ropcodec.py): header + ROPs { opc, id, uint16 size } + data padded to 4
     c.SIGNATURE = uint32(4276994270);   % 0xFEEDC0DE
     c.HEADER_SIZE = 16;
     c.LAYOUT_VARIABLE = 0;          % byte 5 of the header: variable-length ROPs. any other value is refused

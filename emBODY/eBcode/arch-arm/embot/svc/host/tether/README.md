@@ -1,8 +1,9 @@
 # embot-tether: the client of TETHER
 
 `embot-tether` talks to `embot::svc::theTETHERservice` on a board: `rpc` (UDP 6666) reads, writes and runs what the
-Dictionary of the board offers, `str` (UDP 7777) receives the stream of the variables. It is `tether.py` w/ its codec
-`tethercodec.py`, in this folder. Install: `../README.md` (Windows 11, Ubuntu 24.04 / 26.04); only the commands:
+Dictionary of the board offers, `str` (UDP 7777) receives the stream of the variables. It is `tether.py` w/ the codec of
+the ROP protocol `ropcodec.py` and the client for programs `tetherclient.py` (`RpcClient`, `StreamClient`),
+in this folder. Install: `../README.md` (Windows 11, Ubuntu 24.04 / 26.04); only the commands:
 `../quick.startup.md`. What TETHER is and how a board offers it: `../../doc/TETHER.md`.
 
 The commands are the same on Windows and Ubuntu; in WSL2 add `--no-open` and open the pages in the browser of Windows.

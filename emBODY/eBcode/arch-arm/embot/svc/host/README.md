@@ -215,7 +215,7 @@ source ~/venvs/icub-firmware-000/bin/activate
 To check, any time (same on both):
 
 ```
-embot-tether --version                    # the full path of tether.py and tethercodec.py, and the protocol
+embot-tether --version                    # the full path of tether.py, ropcodec.py and tetherclient.py, and the protocol
 embot-logger --version              # the full path of logger.py
 pip show embot-tether               # "Editable project location": the folder of the clone
 ```
@@ -234,14 +234,33 @@ What to do when:
 
 `dictionary.toml` does not depend on the venv: `embot-tether` reads it from the folder where it runs (or from `--dictionary`).
 
-## Other tools that use the codec
+## Other tools that use the codec and the client
 
-The Speedgoat tools of `board/amcmj1/examples/appl.gateway.01/host` (`amc_gtw.py`, the daemon, the tests, `make_golden.py`,
-`cubetether.py`) import `tethercodec.py`: from the venv if `embot-tether` is installed there, else straight from
+`embot/svc/host/tether` holds three modules, installed together by `pip install -e`:
+
+| module | what it is |
+|---|---|
+| `ropcodec.py` | the ROP protocol, version 6: frames, the text grammar of the prompt, the Dictionary, the browse. no sockets |
+| `tetherclient.py` | the client of TETHER for programs: `RpcClient` (rpc 6666: `ask()`, `set()`, `run()`, `line()`), `StreamClient` (stream 7777) |
+| `tether.py` | `embot-tether`, the tool for people: rpc and str, page and `--cli`. its page uses `RpcClient` |
+
+A script that drives a board needs only `tetherclient.py`:
+
+```python
+from tetherclient import RpcClient
+rpc = RpcClient('10.0.1.99')                     # it browses the Dictionary of the board
+rpc.run('OPcubeENABLE')
+rpc.run('OPcubeMIT', '{kp=0, kd=2, pos=0, vel=6.283, torque=0}')
+print(rpc.ask('IDcubeSTATE'))                    # {'pos': ..., 'vel': ..., 'current': ..., ...}
+```
+
+The tools of `board/amcmj1/examples/appl.gateway.01/host` use them: `amc_gtw.py` (the ROP v6 frames of the Speedgoat link),
+the daemon, the tests and `make_golden.py` import `ropcodec.py`; the CubeMars panel (`emul/cubemars/cubelink.py`) imports
+`tetherclient.py`. They take them from the venv if `embot-tether` is installed there, else straight from
 `embot/svc/host/tether` in the repo. They need no install of their own besides their `requirements.txt`.
 
 ## W/out installing
 
 `python tether.py rpc --ip 10.0.1.99` (Windows: `py tether.py ...`) from the folder `tether` works too: Python finds
-`tethercodec.py` next to it, and the pages need `nicegui` in that Python. But then the Dictionary is read from and
+`ropcodec.py` next to it, and the pages need `nicegui` in that Python. But then the Dictionary is read from and
 written to the folder `tether`: give `--dictionary`.

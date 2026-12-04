@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# tethercodec - codec of TETHER, the ROP protocol (Remote Operation Protocol, version 6) of the amcmj1 board.
-# shared by the two services of tether.py (rpc and str) and by the tools of the Speedgoat link (amc_gtw.py).
-# one file for all the boards and examples: embot/svc/host/tether/tethercodec.py, next to tether.py
+# ropcodec - codec of the ROP protocol (Remote Operation Protocol, version 6): the frames of TETHER (embot::svc::theTETHERservice)
+# and of the Speedgoat link of the amcmj1 gateway (amc_gtw.py). only the protocol: no sockets, no threads (see tetherclient.py).
+# shared by tether.py and tetherclient.py (rpc and str) and by the tools of the Speedgoat link (amc_gtw.py).
+# one file for all the boards and examples: embot/svc/host/tether/ropcodec.py, next to tether.py
 #
 # wire format (all little endian):
 #   frame  = header (16 bytes) + numOfROPs ROPs one after the other, max 32 ROPs and max 1472 bytes (the board tells

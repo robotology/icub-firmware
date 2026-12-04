@@ -23,6 +23,9 @@ pip install -e .\tether -e .\logger
 embot-tether --version
 ```
 
+After a `git pull` that adds a module (e.g. `tetherclient.py`, december 2026), `pip install -e .\tether` again: `embot-tether
+--version` lists `tether.py`, `ropcodec.py` and `tetherclient.py`, all from this clone.
+
 Every time, one window each:
 
 ```powershell

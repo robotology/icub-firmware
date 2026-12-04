@@ -25,7 +25,7 @@ import amc_gtw as gw            # noqa: E402
 import sgact_spec                   # noqa: E402
 import sgctl                        # noqa: E402
 import sgact_daemon as emu         # noqa: E402
-import tethercodec as rc            # noqa: E402
+import ropcodec as rc            # noqa: E402
 
 
 class FakeGtw(threading.Thread):

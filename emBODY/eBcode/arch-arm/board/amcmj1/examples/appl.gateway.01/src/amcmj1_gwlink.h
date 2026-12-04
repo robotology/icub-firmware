@@ -7,7 +7,7 @@
 //   Speedgoat --UDP 5002 rpc-------> tGATEWAY (enable / disable, macromotor pids / setup / control mode)
 //   tGATEWAY  --ICC (to do)--------> amc.mot (CM7) -> macromotor     (amcmj1_motdriver.h)
 //
-// the frames are TETHER frames of protocol 6 (embot_svc_tether_ROP.h: header of 16 bytes + variable-length ROPs, each one w/
+// the frames are ROP v6 frames, the protocol of TETHER (embot_svc_tether_ROP.h: header of 16 bytes + variable-length ROPs, each one w/
 // a 4-byte head and its data padded to 4, little endian).
 //
 // commands: a frame arrives at every step of the Speedgoat (10 ms now, 1 ms later), also when it has nothing to say.
@@ -18,7 +18,8 @@
 //   - a frame w/out a MIT sends the last MIT again. every valid frame feeds the watchdog of the CubeMars, every used target the
 //     one of the macromotor
 //   the limits (GWlimits) are applied here: a value out of them is clamped and counted, a NaN rejects the MIT.
-//   the packets are the only source of the MIT: the rpc of TETHER cannot write it
+//   the packets are the only source of the MIT of the Speedgoat. TETHER has a MIT for the bench (OPcubeMIT, amcmj1_cubedriver.h),
+//   which the operation refuses while command frames arrive (commandsrecent()): the commands socket and the bench never mix
 //
 // state: one frame per command frame, to the sender of the command frame, w/ 6 sig<> ROPs, always the same 168 bytes:
 //   sig<IDcubeSTATUS> 12, sig<IDcubeSTATE> 20, sig<IDpaxTORQUE> 16, sig<IDmotorSTATE> 28, sig<IDgwSTATS> 36, sig<IDposSTATE> 16
@@ -102,7 +103,7 @@ namespace amcmj1::gateway {
         uint32_t rejected {0};              // MIT w/ a NaN, or of the wrong size: it was not used
         uint32_t ignored {0};               // ROP that the link does not know
         uint32_t lost {0};                  // gaps in seq: packets that did not arrive
-        uint32_t badframes {0};             // frames that are not valid TETHER frames
+        uint32_t badframes {0};             // frames that are not valid ROP v6 frames
         uint32_t notrunning {0};            // MIT received while the motor was not enabled
 
         constexpr GWstats() = default;
@@ -140,7 +141,7 @@ namespace amcmj1::gateway {
 
     enum class Frame : uint8_t
     {
-        bad = 0,                            // not a valid TETHER frame: nothing happened
+        bad = 0,                            // not a valid ROP v6 frame: nothing happened
         withmit = 1,                        // it carried a MIT: it went to the driver
         withoutmit = 2                      // no valid MIT: the last one was sent again
     };
@@ -150,6 +151,10 @@ namespace amcmj1::gateway {
 
     // a payload received on the commands socket. it calls amcmj1::cubedriver::command() or heartbeat()
     Frame oncommands(const void *payload, size_t size, embot::core::Time now);
+
+    // true if a valid command frame arrived in the last windowms milliseconds before now. it can be called by any thread: the
+    // operations of the bench (OPcubeMIT, OPcubeSERVO) run in the rpc thread of TETHER and are refused while it is true
+    bool commandsrecent(embot::core::Time now, uint32_t windowms);
 
     // the EXTFAULT held by the gateway (OPgwFAULT): while it is set, oncommands() uses no MIT and no target
     void setfault(bool on);

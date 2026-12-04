@@ -2,6 +2,7 @@
 #include "amcmj1_gwlink.h"
 
 #include "embot_svc_tether_ROP.h"
+#include "embot_os_rtos.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -20,6 +21,15 @@ namespace {
     CUBEmit accepted {};                // the last MIT after the limits
     bool newaccepted {false};
     bool faulted {false};               // OPgwFAULT: the EXTFAULT of the Speedgoat
+
+    // the time of the last valid command frame, in ms + 1 (0: none yet). written by the gateway thread, read by the rpc thread
+    // of TETHER (commandsrecent()): an Atomic, constant-initialised
+    embot::os::rtos::Atomic<uint32_t> lastcommandms {0};
+
+    constexpr uint32_t tomillisec(embot::core::Time t)
+    {
+        return static_cast<uint32_t>(t / embot::core::time1millisec);
+    }
 
     constexpr float clamp(float x, float lo, float hi)
     {
@@ -65,6 +75,17 @@ namespace amcmj1::gateway {
 
     GWlimits limits() { return lim; }
 
+    bool commandsrecent(embot::core::Time now, uint32_t windowms)
+    {
+        const uint32_t last {lastcommandms.load()};
+        if(0 == last)
+        {
+            return false;
+        }
+        const uint32_t elapsed {tomillisec(now) + 1u - last};       // unsigned: it works also when the ms wrap
+        return elapsed <= windowms;
+    }
+
     void setfault(bool on) { faulted = on; }
     bool fault() { return faulted; }
 
@@ -78,6 +99,7 @@ namespace amcmj1::gateway {
             return Frame::bad;
         }
         counters.packets++;
+        lastcommandms.store(tomillisec(now) + 1u);
 
         bool hasmit {false};
         CUBEmit mit {};
