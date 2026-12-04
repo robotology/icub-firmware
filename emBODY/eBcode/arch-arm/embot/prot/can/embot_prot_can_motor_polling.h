@@ -676,7 +676,7 @@ namespace embot::prot::can::motor::polling {
             Info(int16_t v, MotIndex m) : motorindex(m), hardwarelimit(v) {}
             std::string to_string() const
             {
-                return std::string("set<TEMPERATURE_LIMIT = ") + std::to_string(hardwarelimit) + "[?]" + ", MotIndex::" + tostring(motorindex) + ">";               
+                return std::string("set<TEMPERATURE_LIMIT = ") + std::to_string(hardwarelimit) + " [raw]" + ", MotIndex::" + tostring(motorindex) + ">";               
             }               
         };
         
@@ -721,7 +721,7 @@ namespace embot::prot::can::motor::polling {
             ReplyInfo(int16_t v, MotIndex m) : motorindex(m), hardwarelimit(v) {}
             std::string to_string() const
             {
-                return std::string("reply<TEMPERATURE_LIMIT = ") + std::to_string(hardwarelimit) + "[?]" + ", MotIndex::" + tostring(motorindex) + ">";               
+                return std::string("reply<TEMPERATURE_LIMIT = ") + std::to_string(hardwarelimit) + " [raw]" + ", MotIndex::" + tostring(motorindex) + ">";               
             }              
         };
         
@@ -799,7 +799,7 @@ namespace embot::prot::can::motor::polling {
             explicit Info(MotIndex m) : motorindex(m) {}
             std::string to_string() const
             {
-                return std::string("get<POS_PIDLIMIT, MotIndex::") + tostring(motorindex) + ">";             
+                return std::string("get<POS_PIDLIMITS, MotIndex::") + tostring(motorindex) + ">";             
             } 
         };
         
@@ -881,7 +881,7 @@ namespace embot::prot::can::motor::polling {
             explicit Info(MotIndex m) : motorindex(m) {}
             std::string to_string() const
             {
-                return std::string("get<CURRENT_PIDLIMIT, MotIndex::") + tostring(motorindex) + ">";             
+                return std::string("get<CURRENT_PIDLIMITS, MotIndex::") + tostring(motorindex) + ">";             
             } 
         };
         
@@ -963,7 +963,7 @@ namespace embot::prot::can::motor::polling {
             explicit Info(MotIndex m) : motorindex(m) {}
             std::string to_string() const
             {
-                return std::string("get<VELOCITY_PIDLIMIT, MotIndex::") + tostring(motorindex) + ">";             
+                return std::string("get<VELOCITY_PIDLIMITS, MotIndex::") + tostring(motorindex) + ">";             
             } 
         };
         
@@ -1105,7 +1105,7 @@ namespace embot::prot::can::motor::polling {
             Info(const embot::prot::can::motor::motorparam::Descriptor &d, MotIndex m) : motorindex(m), descriptor(d) {}
             std::string to_string() const
             {
-                return std::string("set<MOTOR_PARAM, MotIndex::") + tostring(motorindex) + "> = (" + descriptor.to_string() +  ")";            
+                return std::string("set<MOTOR_PARAM, MotIndex::") + tostring(motorindex) + "> = (" + embot::prot::can::motor::motorparam::to_string(descriptor) +  ")";            
             }                 
         };
                 
@@ -1162,7 +1162,7 @@ namespace embot::prot::can::motor::polling {
             }
             std::string to_string() const
             {
-                return std::string("reply<MOTOR_PARAM, MotIndex::") + tostring(motorindex) + "> = (" + descriptor.to_string() +  ")";               
+                return std::string("reply<MOTOR_PARAM, MotIndex::") + tostring(motorindex) + "> = (" + embot::prot::can::motor::motorparam::to_string(descriptor) +  ")";               
             }                  
         };
         
@@ -1203,7 +1203,7 @@ namespace embot::prot::can::motor::polling {
             Info(const embot::prot::can::motor::generic::Descriptor &d, MotIndex m) : motorindex(m), descriptor(d) {}
             std::string to_string() const
             {
-                return std::string("set<ID, MotIndex::") + tostring(motorindex) + "> = (" + descriptor.to_string() +  ")";            
+                return std::string("set<ID, MotIndex::") + tostring(motorindex) + "> = (" + embot::prot::can::motor::generic::to_string(descriptor) +  ")";            
             }                 
         };
                 
@@ -1260,7 +1260,7 @@ namespace embot::prot::can::motor::polling {
             }
             std::string to_string() const
             {
-                return std::string("reply<ID, MotIndex::") + tostring(motorindex) + "> = (" + descriptor.to_string() +  ")";               
+                return std::string("reply<ID, MotIndex::") + tostring(motorindex) + "> = (" + embot::prot::can::motor::generic::to_string(descriptor) +  ")";               
             }                  
         };
         

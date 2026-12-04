@@ -5,6 +5,7 @@
 # Host build (Linux, WSL, macOS, Windows w/ MSVC or MinGW) of embot::prot::can and of its tests / tools:
 # - roundtrip:    the test of the Sender / Receiver API (see README.md)
 # - compat:       the legacy API test built against this code (the comparison against devel stays in run_tests.sh)
+# - tostrings:    it prints the to_string() of every motor message filled w/ known values
 # - canpayloadof: the command line tool that forms / decodes the payload of a CAN message
 #
 # usage:
@@ -31,7 +32,13 @@ if(NOT EXISTS ${CORE_DIR}/embot_core_binary.cpp)
     message(FATAL_ERROR "cannot find ${CORE_DIR}/embot_core_binary.cpp: use -DICUB_FWSH=<folder of icub-firmware-shared>")
 endif()
 
-option(EMBOT_SANITIZE "build w/ address and undefined behaviour sanitizers (gcc / clang only)" ON)
+# the sanitizers are available w/ gcc / clang on linux and macOS, not w/ MinGW on windows
+if(WIN32)
+    set(EMBOT_SANITIZE_DEFAULT OFF)
+else()
+    set(EMBOT_SANITIZE_DEFAULT ON)
+endif()
+option(EMBOT_SANITIZE "build w/ address and undefined behaviour sanitizers (gcc / clang only)" ${EMBOT_SANITIZE_DEFAULT})
 
 # the library w/ embot::prot::can as on the boards
 add_library(embot_prot_can STATIC
@@ -58,8 +65,20 @@ target_link_libraries(roundtrip PRIVATE embot_prot_can)
 add_executable(compat compat.cpp)
 target_link_libraries(compat PRIVATE embot_prot_can)
 
+add_executable(tostrings tostrings.cpp)
+target_link_libraries(tostrings PRIVATE embot_prot_can)
+
 add_executable(canpayloadof canpayloadof/canpayloadof.cpp)
 target_link_libraries(canpayloadof PRIVATE embot_prot_can)
+if(MINGW)
+    # a self contained .exe: no need of the MinGW dlls in the PATH
+    target_link_options(canpayloadof PRIVATE -static)
+endif()
+if(MSVC)
+    # MSVC: accept utf-8 sources, conforming C++, no warnings about the standard C functions
+    target_compile_options(embot_prot_can PUBLIC /utf-8 /permissive- /Zc:__cplusplus)
+    target_compile_definitions(embot_prot_can PUBLIC _CRT_SECURE_NO_WARNINGS)
+endif()
 
 enable_testing()
 add_test(NAME roundtrip COMMAND roundtrip)

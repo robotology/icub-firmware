@@ -389,7 +389,7 @@ flowchart LR
         {
             constexpr std::array<const char *, 3> curr { "V/A", "V/(A s)", "V s/A" };               // current -> voltage
             constexpr std::array<const char *, 3> vel { "A/(deg/s)", "A/deg", "A s^2/deg" };        // velocity -> current
-            constexpr std::array<const char *, 3> pos { "1/s", "1/s^2", "-" };                      // position -> velocity
+            constexpr std::array<const char *, 3> pos { "1/s", "1/s^2", "dimensionless" };                      // position -> velocity
             const size_t i = embot::core::tointegral(g);
             if(i >= 3) { return "?"; }
             switch(t)
@@ -638,7 +638,10 @@ flowchart LR
 
             std::string to_string() const
             {
-                return std::string("{") + pid::Converter::to_string(type) + ", " + pid::Converter::to_string(param) + ", " + std::to_string(value) + "}"; 
+                // %g and not std::to_string(), which has 6 fixed decimals and would print a small value such as 1e-7 as 0.000000
+                char v[24] = {0};
+                snprintf(v, sizeof(v), "%.7g", value);
+                return std::string("{") + pid::Converter::to_string(type) + ", " + pid::Converter::to_string(param) + ", " + v + "}"; 
             }  
         
         private:
@@ -806,10 +809,10 @@ flowchart LR
         {
             static std::string to_string(const ID &id)
             {
+                // it returns the bare name, as generic::Converter and pid::Converter do. the prefix ID:: is added by who prints
                 static const char * ids[IDnumberOf] { "GENERIC", "BEMF", "HALL", "ELECTR_VMAX" };
                 size_t i = embot::core::tointegral(id);
-                if(i<IDnumberOf)    return std::string("ID::") + ids[i];
-                else                return std::string("ID::NONE");
+                return (i<IDnumberOf) ? ids[i] : "NONE";
             }
         };        
 
@@ -823,7 +826,7 @@ flowchart LR
             {
                 char ss[40] = {0};
                 snprintf(ss, sizeof(ss), "%02x %02x %02x %02x %02x %02x", generic[0], generic[1], generic[2], generic[3], generic[4], generic[5]);                
-                return std::string("[motorparam::ID::GENERIC |") + ss + "]";
+                return std::string("[ID::GENERIC | ") + ss + "]";
             }
             
             static constexpr size_t size {6};
@@ -840,7 +843,9 @@ flowchart LR
             std::string to_string() const
             {
                 //return std::string("[") + Converter::to_string(id) + " | kbemf = " + std::to_string(kbemf) + "]";
-                return std::string("[motorparam::ID::BEMF |") + " kbemf = " + std::to_string(kbemf) + "]";
+                char v[24] = {0};
+                snprintf(v, sizeof(v), "%.7g", kbemf);
+                return std::string("[ID::BEMF | kbemf = ") + v + " [?]]";
             }
             
             static constexpr size_t size {6};
@@ -861,7 +866,7 @@ flowchart LR
             {
                 const char *sm[numberof_swapmodes] = {"none", "bc"};
                 const char *s = (embot::core::tointegral(swapmode) < numberof_swapmodes) ? sm[embot::core::tointegral(swapmode)] : "unknown";
-                return std::string("[motorparam::ID::HALL |") + " offset = " + std::to_string(offset) + " swapmode = SwapMode::" + s + "]";
+                return std::string("[ID::HALL | offset = ") + std::to_string(offset) + " deg, swapmode = SwapMode::" + s + "]";
             }
             
             static constexpr size_t size {6};
@@ -878,7 +883,9 @@ flowchart LR
             std::string to_string() const
             {
                 //return std::string("[") + Converter::to_string(id) + " | kbemf = " + std::to_string(kbemf) + "]";
-                return std::string("[motorparam::ID::ELECTR_VMAX |") + " vmax = " + std::to_string(vmax) + "]";
+                char v[24] = {0};
+                snprintf(v, sizeof(v), "%.7g", vmax);
+                return std::string("[ID::ELECTR_VMAX | vmax = ") + v + " V]";
             }
             
             static constexpr size_t size {6};
@@ -891,6 +898,19 @@ flowchart LR
         using Data = basic::Data<T>;
                 
         using Descriptor = basic::Descriptor<motorparam::ID>;
+        
+        // it prints the content of a Descriptor interpreted according to its ID. an unknown ID gives the raw bytes
+        inline std::string to_string(const Descriptor &d)
+        {
+            switch(d.getID())
+            {
+                case ID::GENERIC:       { return Data<vGENERIC>{d.getdata()}.to_string(); }
+                case ID::BEMF:          { return Data<vBEMF>{d.getdata()}.to_string(); }
+                case ID::HALL:          { return Data<vHALL>{d.getdata()}.to_string(); }
+                case ID::ELECTR_VMAX:   { return Data<vELECTR_VMAX>{d.getdata()}.to_string(); }
+                default:                { return d.to_string(); }
+            }
+        }
     
         
     } // namespace motorparam {   
@@ -928,6 +948,12 @@ flowchart LR
             uint8_t generic[6] {0};
             // must have
             uint16_t filler {0};
+            std::string to_string() const
+            {
+                char ss[40] = {0};
+                snprintf(ss, sizeof(ss), "%02x %02x %02x %02x %02x %02x", generic[0], generic[1], generic[2], generic[3], generic[4], generic[5]);                
+                return std::string("[ID::GENERIC | ") + ss + "]";
+            }
             static constexpr size_t size {6};
             static constexpr generic::ID id {generic::ID::GENERIC};
         };  static_assert(sizeof(vGENERIC) == 8, "size must be 8");
@@ -938,6 +964,12 @@ flowchart LR
             _Float16 withvelocity {};
             // must have
             uint16_t filler {0};
+            std::string to_string() const
+            {
+                char ss[64] = {0};
+                snprintf(ss, sizeof(ss), "position = %.7g deg, withvelocity = %.5g deg/s", static_cast<double>(position), static_cast<double>(withvelocity));
+                return std::string("[ID::TargetPOS | ") + ss + "]";
+            }
             static constexpr size_t size {6};
             static constexpr generic::ID id {generic::ID::TargetPOS};
         };  static_assert(sizeof(vTargetPOS) == 8, "size must be 8");
@@ -948,6 +980,17 @@ flowchart LR
         using Data = basic::Data<T>;
                 
         using Descriptor = basic::Descriptor<generic::ID>;        
+        
+        // it prints the content of a Descriptor interpreted according to its ID. an unknown ID gives the raw bytes
+        inline std::string to_string(const Descriptor &d)
+        {
+            switch(d.getID())
+            {
+                case ID::GENERIC:       { return Data<vGENERIC>{d.getdata()}.to_string(); }
+                case ID::TargetPOS:     { return Data<vTargetPOS>{d.getdata()}.to_string(); }
+                default:                { return d.to_string(); }
+            }
+        }
 
     } // namespace generic {         
 

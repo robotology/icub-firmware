@@ -67,6 +67,11 @@ namespace embot::prot::can::motor::periodic {
             char                        text[31];   // 30 chars + '0' : at most 5 can messages ('0' is not transmitted)
             std::uint8_t                canaddress;
             Info() { std::memset(text, 0, sizeof(text)); canaddress = 0; }
+            std::string to_string() const
+            {   // text may have no terminating '\0' if all its 31 chars are used: hence the length is limited
+                const char *end = std::find(text, text + sizeof(text), '\0');
+                return std::string("sig<PRINT = (") + "canaddress = " + std::to_string(canaddress) + ", text = \"" + std::string(text, end) + "\")>";
+            }
         };
         
         Info info;
@@ -158,11 +163,12 @@ namespace embot::prot::can::motor::periodic {
             constexpr Info(uint64_t p, uint8_t a) : payload(p), canaddress(a) {}
             std::string to_string() const
             {
+                char p[24] = {0};
+                snprintf(p, sizeof(p), "0x%016llX", static_cast<unsigned long long>(payload));
                 return std::string("sig<DEBUG = (") 
-                                    + std::to_string(payload) 
-//                                    + int_to_hex(payload) 
-                                    + ")"
-                                   + ">";               
+                                    + "canaddress = " + std::to_string(canaddress) + ", "
+                                    + "payload = " + p + ")"
+                                    + ">";               
             }
         };
         
@@ -299,8 +305,9 @@ namespace embot::prot::can::motor::periodic {
             std::string to_string() const
             {
                 return std::string("sig<TARGETS = (") 
+                                   + "canaddress = " + std::to_string(canaddress) + ", targets = ("
                                    + std::to_string(target[0]) + ", " + std::to_string(target[1]) + ", " 
-                                   + std::to_string(target[2]) + ", " + std::to_string(target[3]) + ")"
+                                   + std::to_string(target[2]) + ", " + std::to_string(target[3]) + "))"
                                    + ">";               
             }                
         };
@@ -380,7 +387,8 @@ namespace embot::prot::can::motor::periodic {
             std::string to_string() const
             {
                 return std::string("sig<FOC = (") 
-                                    + "current [mA] = " + std::to_string(current) + ", " + 
+                                    + "canaddress = " + std::to_string(canaddress) + ", "
+                                    + "current [mA] = " + std::to_string(current) + ", " 
                                     + "velocity [icubdeg/ms] = " + std::to_string(velocity) + ", " 
                                     + "position [icubdeg] = " + std::to_string(position) + ")"
                                     + ">";               
@@ -437,11 +445,19 @@ namespace embot::prot::can::motor::periodic {
 
             std::string to_string() const
             {
+                // the control mode is printed w/ its name and its raw value, so that an unknown value (name none) is not lost
+                char cm[8] = {0};
+                char qe[8] = {0};
+                char mf[16] = {0};
+                snprintf(cm, sizeof(cm), "0x%02X", controlmode);
+                snprintf(qe, sizeof(qe), "0x%02X", quadencoderstate);
+                snprintf(mf, sizeof(mf), "0x%08X", static_cast<unsigned>(motorfaultstate));
                 return std::string("sig<STATUS = (")
-                    + "ctrlmode = " + embot::prot::can::motor::Converter::tostring(static_cast<embot::prot::can::motor::ControlMode>(controlmode)) + ", "  
-                                    + "quadencoderstate [flags] = " + std::to_string(quadencoderstate) + ", " 
+                                    + "canaddress = " + std::to_string(canaddress) + ", "
+                                    + "ctrlmode = " + embot::prot::can::motor::Converter::tostring(getControlMode()) + " [" + cm + "], "  
+                                    + "quadencoderstate [flags] = " + qe + ", " 
                                     + "pwmfeedback [-32000, +32000] = " + std::to_string(pwmfeedback) + ", " 
-                                    + "motorfaultstate flags = " + std::to_string(motorfaultstate) + ")"
+                                    + "motorfaultstate [flags] = " + mf + ")"
                                     + ">";               
             }             
         };
@@ -483,8 +499,12 @@ namespace embot::prot::can::motor::periodic {
             
             std::string to_string() const
             {
+                char tb[16] = {0};
+                snprintf(tb, sizeof(tb), "0x%02X 0x%02X", tbd[0], tbd[1]);
                 return std::string("sig<ADDITIONAL_STATUS = (") 
-                    + "temperature = " + std::to_string(temperature) + ")"
+                                    + "canaddress = " + std::to_string(canaddress) + ", "
+                                    + "tbd = " + tb + ", "
+                                    + "temperature [raw] = " + std::to_string(temperature) + ")"
                                     + ">";               
             }             
         };
