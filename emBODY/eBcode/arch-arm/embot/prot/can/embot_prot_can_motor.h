@@ -16,6 +16,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
+#include <cstddef>
 #include <cstring>
 #include <limits>
 #include <type_traits>
@@ -382,11 +384,37 @@ flowchart LR
             return load(t, p, i, d, shift);
         } 
         
+        // the measurement unit of the floating point gain returned by get(). it depends on the PIDtype
+        // (see "The embot::prot::can::motor::PID explained" above)
+        static constexpr const char * unit(PIDtype t, Gain g)
+        {
+            constexpr std::array<const char *, 3> curr { "V/A", "V/(A s)", "V s/A" };               // current -> voltage
+            constexpr std::array<const char *, 3> vel { "A/(deg/s)", "A/deg", "A s^2/deg" };        // velocity -> current
+            constexpr std::array<const char *, 3> pos { "1/s", "1/s^2", "dimensionless" };                      // position -> velocity
+            const size_t i = embot::core::tointegral(g);
+            if(i >= 3) { return "?"; }
+            switch(t)
+            {
+                case PIDtype::CURR:     { return curr[i]; }
+                case PIDtype::VEL:
+                case PIDtype::VEL_CURR: { return vel[i]; }
+                case PIDtype::POS:      { return pos[i]; }
+                default:                { return "?"; }
+            }
+        }
+
+        // it prints the int16_t values transported by CAN and also the effective floating point gains, as get() gives them
         std::string to_string() const
         {
-            return std::string("{") + Converter::to_string(type) + " (kp, ki, kd, ks) = (" + std::to_string(kp) + ", " + std::to_string(ki) + ", " + std::to_string(kd) + ", " + std::to_string(ks) + ")}"; 
+            char eff[128] = {0};
+            snprintf(eff, sizeof(eff), "%.7g %s, %.7g %s, %.7g %s",
+                                       get(Gain::P), unit(type, Gain::P),
+                                       get(Gain::I), unit(type, Gain::I),
+                                       get(Gain::D), unit(type, Gain::D));
+            return std::string("{") + Converter::to_string(type) + " (kp, ki, kd, ks) = (" + std::to_string(kp) + ", " + std::to_string(ki) + ", " + std::to_string(kd) + ", " + std::to_string(ks) + ")"
+                                    + " -> (kp, ki, kd) = (" + eff + ")}";
         }
-    };  
+    };
   
 
     struct PIDlimits
@@ -440,7 +468,10 @@ flowchart LR
         
         std::string to_string() const
         {
-            return std::string("{(nominal, peak, overload) = (") + std::to_string(nominal) + ", " + std::to_string(peak) + ", " + std::to_string(overload) + ") [mA]}"; 
+            char eff[64] = {0};
+            snprintf(eff, sizeof(eff), "%.7g, %.7g, %.7g", Converter::to_ampere(nominal), Converter::to_ampere(peak), Converter::to_ampere(overload));
+            return std::string("{(nominal, peak, overload) = (") + std::to_string(nominal) + ", " + std::to_string(peak) + ", " + std::to_string(overload) + ") [mA]"
+                                + " = (" + eff + ") [A]}";
         }
     };  
 
@@ -608,7 +639,10 @@ flowchart LR
 
             std::string to_string() const
             {
-                return std::string("{") + pid::Converter::to_string(type) + ", " + pid::Converter::to_string(param) + ", " + std::to_string(value) + "}"; 
+                // %g and not std::to_string(), which has 6 fixed decimals and would print a small value such as 1e-7 as 0.000000
+                char v[24] = {0};
+                snprintf(v, sizeof(v), "%.7g", value);
+                return std::string("{") + pid::Converter::to_string(type) + ", " + pid::Converter::to_string(param) + ", " + v + "}"; 
             }  
         
         private:
@@ -635,6 +669,35 @@ flowchart LR
             static constexpr size_t size {6};
             static constexpr ID id {IDnone};
         };  static_assert(sizeof(vTEMPLATE) == 8, "size must be 8");
+        
+        // the description of a field inside the 6 bytes of DATA of a SET / GET message (see motorparam::vBEMF, generic::vTargetPOS, ...).
+        // every vXXX has a constexpr table of its fields, so that a generic code (e.g. a tool on host) can form and parse 
+        // the DATA w/out knowing each struct. the offsets are verified against the struct w/ static_assert()
+        enum class FieldType : uint8_t { f32 = 0, f16 = 1, i16 = 2, u8 = 3, bytes = 4 };
+        
+        struct Field
+        {
+            const char *name {""};      // the name of the member of the vXXX
+            const char *unit {""};      // the measurement unit: "" if it has none, "?" if it is not documented
+            FieldType type {FieldType::u8};
+            uint8_t offset {0};         // the position inside the 6 bytes of DATA
+            uint8_t size {0};           // in bytes
+            const char *choices {""};   // only for a u8 which is an enum: the names of its values in order, separated by '|' (e.g. "none|bc")
+            
+            constexpr Field(const char *n, const char *u, FieldType t, uint8_t o, uint8_t s, const char *c) 
+                : name(n), unit(u), type(t), offset(o), size(s), choices(c) {}
+        };
+        
+        // a view of the table of fields of a vXXX
+        struct Fields
+        {
+            const Field *data {nullptr};
+            size_t size {0};
+            
+            constexpr Fields(const Field *d, size_t s) : data(d), size(s) {}
+            constexpr const Field * begin() const { return data; }
+            constexpr const Field * end() const { return data + size; }
+        };
 
         template<typename T>    
         struct Data 
@@ -776,10 +839,10 @@ flowchart LR
         {
             static std::string to_string(const ID &id)
             {
+                // it returns the bare name, as generic::Converter and pid::Converter do. the prefix ID:: is added by who prints
                 static const char * ids[IDnumberOf] { "GENERIC", "BEMF", "HALL", "ELECTR_VMAX" };
                 size_t i = embot::core::tointegral(id);
-                if(i<IDnumberOf)    return std::string("ID::") + ids[i];
-                else                return std::string("ID::NONE");
+                return (i<IDnumberOf) ? ids[i] : "NONE";
             }
         };        
 
@@ -793,12 +856,16 @@ flowchart LR
             {
                 char ss[40] = {0};
                 snprintf(ss, sizeof(ss), "%02x %02x %02x %02x %02x %02x", generic[0], generic[1], generic[2], generic[3], generic[4], generic[5]);                
-                return std::string("[motorparam::ID::GENERIC |") + ss + "]";
+                return std::string("[ID::GENERIC | ") + ss + "]";
             }
             
             static constexpr size_t size {6};
             static constexpr motorparam::ID id {motorparam::ID::GENERIC};
+            static constexpr std::array<basic::Field, 1> fields {{
+                basic::Field {"data", "", basic::FieldType::bytes, 0, 6, ""}
+            }};
         };  static_assert(sizeof(vGENERIC) == 8, "size must be 8");
+            static_assert(offsetof(vGENERIC, generic) == 0, "fields of vGENERIC");
         
         struct vBEMF
         {
@@ -810,12 +877,18 @@ flowchart LR
             std::string to_string() const
             {
                 //return std::string("[") + Converter::to_string(id) + " | kbemf = " + std::to_string(kbemf) + "]";
-                return std::string("[motorparam::ID::BEMF |") + " kbemf = " + std::to_string(kbemf) + "]";
+                char v[24] = {0};
+                snprintf(v, sizeof(v), "%.7g", kbemf);
+                return std::string("[ID::BEMF | kbemf = ") + v + " [?]]";
             }
             
             static constexpr size_t size {6};
             static constexpr motorparam::ID id {motorparam::ID::BEMF};            
+            static constexpr std::array<basic::Field, 1> fields {{
+                basic::Field {"kbemf", "?", basic::FieldType::f32, 0, 4, ""}
+            }};
         };  static_assert(sizeof(vBEMF) == 8, "size must be 8");
+            static_assert(offsetof(vBEMF, kbemf) == 0, "fields of vBEMF");
             
         struct vHALL
         {
@@ -831,12 +904,17 @@ flowchart LR
             {
                 const char *sm[numberof_swapmodes] = {"none", "bc"};
                 const char *s = (embot::core::tointegral(swapmode) < numberof_swapmodes) ? sm[embot::core::tointegral(swapmode)] : "unknown";
-                return std::string("[motorparam::ID::HALL |") + " offset = " + std::to_string(offset) + " swapmode = SwapMode::" + s + "]";
+                return std::string("[ID::HALL | offset = ") + std::to_string(offset) + " deg, swapmode = SwapMode::" + s + "]";
             }
             
             static constexpr size_t size {6};
             static constexpr motorparam::ID id {motorparam::ID::HALL};                        
-        };  static_assert(sizeof(vHALL) == 8, "size must be 8");   
+            static constexpr std::array<basic::Field, 2> fields {{
+                basic::Field {"offset", "deg", basic::FieldType::i16, 0, 2, ""},
+                basic::Field {"swapmode", "", basic::FieldType::u8, 2, 1, "none|bc"}
+            }};
+        };  static_assert(sizeof(vHALL) == 8, "size must be 8");
+            static_assert((offsetof(vHALL, offset) == 0) && (offsetof(vHALL, swapmode) == 2), "fields of vHALL");   
         
         struct vELECTR_VMAX
         {
@@ -848,12 +926,18 @@ flowchart LR
             std::string to_string() const
             {
                 //return std::string("[") + Converter::to_string(id) + " | kbemf = " + std::to_string(kbemf) + "]";
-                return std::string("[motorparam::ID::ELECTR_VMAX |") + " vmax = " + std::to_string(vmax) + "]";
+                char v[24] = {0};
+                snprintf(v, sizeof(v), "%.7g", vmax);
+                return std::string("[ID::ELECTR_VMAX | vmax = ") + v + " V]";
             }
             
             static constexpr size_t size {6};
             static constexpr motorparam::ID id {motorparam::ID::ELECTR_VMAX};
+            static constexpr std::array<basic::Field, 1> fields {{
+                basic::Field {"vmax", "V", basic::FieldType::f32, 0, 4, ""}
+            }};
         };  static_assert(sizeof(vELECTR_VMAX) == 8, "size must be 8");
+            static_assert(offsetof(vELECTR_VMAX, vmax) == 0, "fields of vELECTR_VMAX");
                 
 
 
@@ -861,6 +945,32 @@ flowchart LR
         using Data = basic::Data<T>;
                 
         using Descriptor = basic::Descriptor<motorparam::ID>;
+        
+        // it prints the content of a Descriptor interpreted according to its ID. an unknown ID gives the raw bytes
+        inline std::string to_string(const Descriptor &d)
+        {
+            switch(d.getID())
+            {
+                case ID::GENERIC:       { return Data<vGENERIC>{d.getdata()}.to_string(); }
+                case ID::BEMF:          { return Data<vBEMF>{d.getdata()}.to_string(); }
+                case ID::HALL:          { return Data<vHALL>{d.getdata()}.to_string(); }
+                case ID::ELECTR_VMAX:   { return Data<vELECTR_VMAX>{d.getdata()}.to_string(); }
+                default:                { return d.to_string(); }
+            }
+        }
+        
+        // the fields of the DATA of an ID. an unknown ID gives no fields
+        constexpr basic::Fields fields(ID id)
+        {
+            switch(id)
+            {
+                case ID::GENERIC:       { return {vGENERIC::fields.data(), vGENERIC::fields.size()}; }
+                case ID::BEMF:          { return {vBEMF::fields.data(), vBEMF::fields.size()}; }
+                case ID::HALL:          { return {vHALL::fields.data(), vHALL::fields.size()}; }
+                case ID::ELECTR_VMAX:   { return {vELECTR_VMAX::fields.data(), vELECTR_VMAX::fields.size()}; }
+                default:                { return {nullptr, 0}; }
+            }
+        }
     
         
     } // namespace motorparam {   
@@ -898,9 +1008,19 @@ flowchart LR
             uint8_t generic[6] {0};
             // must have
             uint16_t filler {0};
+            std::string to_string() const
+            {
+                char ss[40] = {0};
+                snprintf(ss, sizeof(ss), "%02x %02x %02x %02x %02x %02x", generic[0], generic[1], generic[2], generic[3], generic[4], generic[5]);                
+                return std::string("[ID::GENERIC | ") + ss + "]";
+            }
             static constexpr size_t size {6};
             static constexpr generic::ID id {generic::ID::GENERIC};
+            static constexpr std::array<basic::Field, 1> fields {{
+                basic::Field {"data", "", basic::FieldType::bytes, 0, 6, ""}
+            }};
         };  static_assert(sizeof(vGENERIC) == 8, "size must be 8");
+            static_assert(offsetof(vGENERIC, generic) == 0, "fields of vGENERIC");
         
         struct vTargetPOS
         {
@@ -908,9 +1028,20 @@ flowchart LR
             _Float16 withvelocity {};
             // must have
             uint16_t filler {0};
+            std::string to_string() const
+            {
+                char ss[80] = {0};
+                snprintf(ss, sizeof(ss), "position = %.7g deg, withvelocity = %.7g deg/s", static_cast<double>(position), static_cast<double>(withvelocity));
+                return std::string("[ID::TargetPOS | ") + ss + "]";
+            }
             static constexpr size_t size {6};
             static constexpr generic::ID id {generic::ID::TargetPOS};
+            static constexpr std::array<basic::Field, 2> fields {{
+                basic::Field {"position", "deg", basic::FieldType::f32, 0, 4, ""},
+                basic::Field {"withvelocity", "deg/s", basic::FieldType::f16, 4, 2, ""}
+            }};
         };  static_assert(sizeof(vTargetPOS) == 8, "size must be 8");
+            static_assert((offsetof(vTargetPOS, position) == 0) && (offsetof(vTargetPOS, withvelocity) == 4), "fields of vTargetPOS");
             
     
 
@@ -918,6 +1049,28 @@ flowchart LR
         using Data = basic::Data<T>;
                 
         using Descriptor = basic::Descriptor<generic::ID>;        
+        
+        // it prints the content of a Descriptor interpreted according to its ID. an unknown ID gives the raw bytes
+        inline std::string to_string(const Descriptor &d)
+        {
+            switch(d.getID())
+            {
+                case ID::GENERIC:       { return Data<vGENERIC>{d.getdata()}.to_string(); }
+                case ID::TargetPOS:     { return Data<vTargetPOS>{d.getdata()}.to_string(); }
+                default:                { return d.to_string(); }
+            }
+        }
+        
+        // the fields of the DATA of an ID. an unknown ID gives no fields
+        constexpr basic::Fields fields(ID id)
+        {
+            switch(id)
+            {
+                case ID::GENERIC:       { return {vGENERIC::fields.data(), vGENERIC::fields.size()}; }
+                case ID::TargetPOS:     { return {vTargetPOS::fields.data(), vTargetPOS::fields.size()}; }
+                default:                { return {nullptr, 0}; }
+            }
+        }
 
     } // namespace generic {         
 

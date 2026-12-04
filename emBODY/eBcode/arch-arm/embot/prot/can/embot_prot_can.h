@@ -147,6 +147,29 @@ namespace embot::prot::can {
                        amc_mot = 21, amcfoc_mot = 24, amcmj1_mot = 25,
                        generic = 253, none = 254, unknown = 0xff };
     
+    // it gives the name of a board. where two names share the same value it uses the one of the role (amc_mot, amcfoc_mot).
+    // a value which is not in Board gives "Board(<n>)", so that the number is not lost
+    inline std::string tostring(Board b)
+    {
+        struct Name { Board board; const char *name; };
+        constexpr Name names[] {
+            {Board::mtb, "mtb"}, {Board::strain, "strain"}, {Board::mais, "mais"}, {Board::mtb4, "mtb4"}, 
+            {Board::strain2, "strain2"}, {Board::rfe, "rfe"}, {Board::sg3, "sg3"}, {Board::psc, "psc"}, 
+            {Board::mtb4w, "mtb4w"}, {Board::pmc, "pmc"}, {Board::amcbldc, "amcbldc"}, {Board::bms, "bms"}, 
+            {Board::mtb4c, "mtb4c"}, {Board::amc_mot, "amc_mot"}, {Board::strain2c, "strain2c"}, {Board::bat, "bat"}, 
+            {Board::amcfoc_mot, "amcfoc_mot"}, {Board::amcmj1_mot, "amcmj1_mot"}, 
+            {Board::generic, "generic"}, {Board::none, "none"}, {Board::unknown, "unknown"}
+        };
+        for(const auto &n : names)
+        {
+            if(n.board == b)
+            {
+                return n.name;
+            }
+        }
+        return std::string("Board(") + std::to_string(static_cast<uint8_t>(b)) + ")";
+    }
+    
     enum class Process : uint8_t { bootloader = 0, application = 1, unknown = 0xff };
            
     struct versionOfBOOTLOADER
@@ -340,6 +363,10 @@ namespace embot::prot::can::shared {
         { 
             versionOfCANPROTOCOL    requiredprotocol;      
             Info() {}
+            std::string to_string() const
+            {
+                return std::string("get<VERSION, requiredprotocol = ") + std::to_string(requiredprotocol.major) + "." + std::to_string(requiredprotocol.minor) + ">";
+            }
         };
         
         struct ReplyInfo
@@ -347,7 +374,13 @@ namespace embot::prot::can::shared {
             Board                   board;
             versionOfFIRMWARE       firmware;  
             versionOfCANPROTOCOL    protocol;
-            ReplyInfo() : board(Board::unknown) {}          
+            ReplyInfo() : board(Board::unknown) {}
+            std::string to_string() const
+            {
+                return std::string("reply<VERSION = (board = ") + embot::prot::can::tostring(board) 
+                       + ", firmware = " + std::to_string(firmware.major) + "." + std::to_string(firmware.minor) + "." + std::to_string(firmware.build) 
+                       + ", protocol = " + std::to_string(protocol.major) + "." + std::to_string(protocol.minor) + ")>";
+            }          
         };
         
         Info info;
@@ -374,6 +407,10 @@ namespace embot::prot::can::shared {
         { 
             std::uint8_t    address;      
             Info() : address(0) {}
+            std::string to_string() const
+            {
+                return std::string("set<ID = ") + std::to_string(address) + ">";
+            }
         };
         
         
