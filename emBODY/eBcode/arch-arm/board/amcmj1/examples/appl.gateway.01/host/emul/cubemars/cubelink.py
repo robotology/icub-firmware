@@ -17,12 +17,20 @@ snapshot carries a warning.
 
 CanLink is a CAN master: it sends the packets of the manual and decodes the status frames (0x29). w/out a board nobody else
 keeps the setpoint alive, so it sends the last one again at keepalive_hz (50 Hz) until stop(). The MIT is checked against
-soft limits kept by the link (the same defaults of the board).
+soft limits kept by the link (the same defaults of the board). w/ listen=True it never transmits: it decodes the status
+frames and also the commands that another master (e.g. the amcmj1) sends to the motor, to watch the bus w/ a Vector.
+If a command to the motor appears on the bus while the link is a master, the snapshot carries a warning: two masters.
+
+Both links keep the history of the feedback (the last HISTORY_S seconds: time, pos deg, vel deg/s, current A) for the plots
+of the panel, and the target of the last position command (servo position / position-velocity, MIT w/ Kp > 0) for the dial.
+The position of the status frame is an int16 of 0.1 deg: +-3200 deg (manual). Beyond it the snapshot says "saturated":
+the 0x2A frame (int32, feedback config) carries the full position.
 
 All the values given to and taken from the links are in the units of the protocol: MIT in rad, rad/s, N*m; servo in
 ERPM, deg, A. The panel converts to degrees. Every method can be called by any thread: none touches the GUI.
 """
 
+import collections
 import math
 import os
 import queue
@@ -48,6 +56,11 @@ COMMANDS = {0: "none", 1: "init", 2: "deinit", 3: "start", 4: "stop"}
 DEFAULT_LIMITS = {"kp": 25.0, "kd": 3.0, "pos": ce.PMAX, "vel": 10.0, "torque": 3.0}
 PROTOCOL_LIMITS = {"kp": ce.KP_MAX, "kd": ce.KD_MAX, "pos": ce.PMAX, "vel": ce.VMAX, "torque": ce.TMAX}
 
+DEG = 180.0 / math.pi
+ERPM_PER_DEGS = 126.0 / 6.0             # ERPM = 21 * deg/s at the output (14 pole pairs, reduction 9)
+HISTORY_S = 12.0                        # seconds of feedback kept for the plots
+POS16_DEG = 3200.0                      # the range of the position in the status frame (int16, 0.1 deg; manual: +-32000)
+
 
 class LinkError(Exception):
     """a command not accepted: nak of the board (w/ its text), no reply, a value out of range"""
@@ -55,6 +68,16 @@ class LinkError(Exception):
 
 def num(x):
     return f"{float(x):.7g}"
+
+
+def target_of_servo(packet, a):
+    """the target position [deg] of a servo command, or None if it is not a position command"""
+    return float(a) if packet in (SERVO["position"], SERVO["posvel"]) else None
+
+
+def target_of_mit(kp, pos):
+    """the target position [deg] of a MIT command: only w/ a spring (Kp > 0)"""
+    return pos * DEG if kp > 0.0 else None
 
 
 def check_mit(kp, kd, pos, vel, torque, lim):
@@ -79,6 +102,12 @@ class _Base:
         self.lognow = False
         self.running = True
         self.motor = None                           # (time, pos rad, vel rad/s, current A, temp, error, count)
+        self.hist = collections.deque()             # (time, pos deg, vel deg/s, current A) of the last HISTORY_S
+        self.target = None                          # deg: the target of the last position command, or None
+        self.saturated = False                      # the position of the status frame is at its limit (+-3200 deg)
+        self.buscmd = ""                            # can: the last command to the motor seen on the bus
+        self.buscount = 0                           # can: how many commands to the motor seen on the bus
+        self.listen = False
         self.board = None                           # dict of IDcubeSTATUS, or None (CAN)
         self.warning = ""                           # e.g. another client changed the setpoint
         self.last_error = ""
@@ -105,10 +134,27 @@ class _Base:
                     with self.lock:
                         self.last_error = f"keepalive stopped: {e}"
 
-    def snapshot(self):
+    def _store(self, t, pos, vel, current, temp, error, count, sat=False):
+        """a new feedback of the motor (pos rad, vel rad/s). under self.lock"""
+        self.motor = (t, pos, vel, current, temp, error, count)
+        self.saturated = sat
+        self.hist.append((t, pos * DEG, vel * DEG, current))
+        while self.hist and self.hist[0][0] < t - HISTORY_S:
+            self.hist.popleft()
+
+    def _set_target(self, deg):
         with self.lock:
-            return {"motor": self.motor, "board": dict(self.board) if self.board else None, "warning": self.warning,
-                    "error": self.last_error, "limits": dict(self.lim), "keepalive": self.keep is not None}
+            self.target = deg
+
+    def snapshot(self, since=None):
+        """the state for the GUI. since: a time, to have also the samples of the feedback after it"""
+        with self.lock:
+            snap = {"motor": self.motor, "board": dict(self.board) if self.board else None, "warning": self.warning,
+                    "error": self.last_error, "limits": dict(self.lim), "keepalive": self.keep is not None,
+                    "target": self.target, "saturated": self.saturated, "buscmd": self.buscmd, "buscount": self.buscount}
+            if since is not None:
+                snap["samples"] = [h for h in self.hist if h[0] >= since]
+            return snap
 
     def limits(self):
         with self.lock:
@@ -120,7 +166,7 @@ class BoardLink(_Base):
 
     is_board = True
 
-    def __init__(self, ip="10.0.1.99", port=6666, keepalive_hz=20.0, poll_hz=5.0):
+    def __init__(self, ip="10.0.1.99", port=6666, keepalive_hz=20.0, poll_hz=20.0):
         super().__init__(keepalive_hz)
         self.rpc = tc.RpcClient(ip, port)           # ConnectionError if the board does not answer
         for need in ("OPcubeMIT", "IDcubeBENCH", "OPcubeSERVO", "IDcubeLIMITS"):
@@ -151,6 +197,7 @@ class BoardLink(_Base):
     def _stop_keep(self):
         with self.sendlock:
             self.keep = None
+        self._set_target(None)
 
     def enable(self):
         with self.lock:
@@ -193,6 +240,8 @@ class BoardLink(_Base):
                 self.warning = ""
             self._servo(packet, a, b, c)
             self._set_keep(None if kind == "origin" else self._servo, (packet, a, b, c))   # the origin is a one shot
+            if kind != "origin":
+                self._set_target(target_of_servo(packet, a))
 
     def mit(self, kp, kd, pos, vel, torque):
         check_mit(kp, kd, pos, vel, torque, self.limits())
@@ -201,6 +250,7 @@ class BoardLink(_Base):
                 self.warning = ""
             self._mit(kp, kd, pos, vel, torque)
             self._set_keep(self._mit, (kp, kd, pos, vel, torque))
+            self._set_target(target_of_mit(kp, pos))
 
     def origin(self, permanent=False):
         self.servo("origin", 1.0 if permanent else 0.0)
@@ -230,29 +280,40 @@ class BoardLink(_Base):
         return False
 
     def _poll(self, period):
+        """IDcubeSTATE at every period (the dial and the plots); IDcubeSTATUS and the check of another client at ~5 Hz, the
+        limits at ~0.5 Hz: fewer transactions on the rpc"""
+        slow = max(1, round(0.2 / period))
         n = 0
         while self.running:
             time.sleep(period)
             try:
-                if n % 10 == 0:
+                if n % (10 * slow) == 0:
                     self._readlimits()
-                n += 1
                 st = self.rpc.ask("IDcubeSTATE")
-                bd = self.rpc.ask("IDcubeSTATUS")
-                other = self._other_client()
+                bd, other = None, False
+                if n % slow == 0:
+                    bd = self.rpc.ask("IDcubeSTATUS")
+                    other = self._other_client()
+                n += 1
             except (tc.TetherError, OSError, KeyError, TypeError) as e:
+                n += 1
                 with self.lock:
                     self.board = {"error": f"no answer ({e})"}
                 continue
             if other:
+                self._set_target(None)
                 with self.lock:
                     self.warning = "setpoint changed by another client: keepalive stopped"
             with self.lock:
-                if self.motor is None or st["counter"] != self.motor[6]:
-                    self.motor = (time.time(), st["pos"], st["vel"], st["current"], int(st["temp"]), int(st["error"]), int(st["counter"]))
-                self.board = {"state": STATES.get(int(bd["state"]), str(bd["state"])),
-                              "lastcommand": COMMANDS.get(int(bd["lastcommand"]), str(bd["lastcommand"])),
-                              "commands": int(bd["commands"]), "errors": int(bd["errors"]), "watchdogs": int(bd["watchdogs"])}
+                if self.motor is None or st["counter"] != self.motor[6]:        # a new status frame reached the board
+                    pos = float(st["pos"])
+                    self._store(time.time(), pos, float(st["vel"]), float(st["current"]), int(st["temp"]), int(st["error"]),
+                                int(st["counter"]), sat=abs(pos * DEG) >= POS16_DEG - 0.05)
+                if bd is not None:
+                    self.board = {"state": STATES.get(int(bd["state"]), str(bd["state"])),
+                                  "lastcommand": COMMANDS.get(int(bd["lastcommand"]), str(bd["lastcommand"])),
+                                  "commands": int(bd["commands"]), "errors": int(bd["errors"]),
+                                  "watchdogs": int(bd["watchdogs"])}
 
     def close(self):
         self.running = False
@@ -266,15 +327,16 @@ class BoardLink(_Base):
 class CanLink(_Base):
     """the CubeMars as a CAN master: the packets of the manual on a python-can bus"""
 
-    def __init__(self, bus, devid=ce.DEFAULT_ID, keepalive_hz=50.0, describe=""):
+    def __init__(self, bus, devid=ce.DEFAULT_ID, keepalive_hz=50.0, describe="", listen=False):
         super().__init__(keepalive_hz)
-        self.bus, self.devid = bus, devid
-        self.text = describe or f"CAN · id 0x{devid:02X}"
+        self.bus, self.devid, self.listen = bus, devid, listen
+        self.text = (describe or f"CAN · id 0x{devid:02X}") + (" · listen only" if listen else "")
         self.start_frames = 0
         self.disable_acks = 0
         self.pos32 = None
-        self.threads = [threading.Thread(target=self._keepalive_loop, daemon=True),
-                        threading.Thread(target=self._rx, daemon=True)]
+        self.threads = [threading.Thread(target=self._rx, daemon=True)]
+        if not listen:
+            self.threads.append(threading.Thread(target=self._keepalive_loop, daemon=True))
         for t in self.threads:
             t.start()
 
@@ -283,6 +345,8 @@ class CanLink(_Base):
 
     def _send(self, packet, data):
         import can
+        if self.listen:
+            raise LinkError("listen only: the panel does not transmit")
         msg = can.Message(arbitration_id=(packet << 8) | self.devid, data=bytes(data), is_extended_id=True)
         try:
             self.bus.send(msg)
@@ -328,12 +392,15 @@ class CanLink(_Base):
         with self.sendlock:
             self._servo(packet, a, b, c)
             self._set_keep(None if kind == "origin" else self._servo, (packet, a, b, c))
+            if kind != "origin":
+                self._set_target(target_of_servo(packet, a))
 
     def mit(self, kp, kd, pos, vel, torque):
         check_mit(kp, kd, pos, vel, torque, self.limits())
         with self.sendlock:
             self._mit(kp, kd, pos, vel, torque)
             self._set_keep(self._mit, (kp, kd, pos, vel, torque))
+            self._set_target(target_of_mit(kp, pos))
 
     def origin(self, permanent=False):
         self.servo("origin", 1.0 if permanent else 0.0)
@@ -343,6 +410,7 @@ class CanLink(_Base):
         with self.sendlock:
             k = self.keep
             self.keep = None
+            self._set_target(None)
             if k is not None and k[0] == self._mit:
                 self._mit(0.0, 0.0, 0.0, 0.0, 0.0)
             self._send(ce.P_DISABLE, b"")
@@ -366,6 +434,44 @@ class CanLink(_Base):
 
     # ---- rx
 
+    @staticmethod
+    def decode_command(packet, data):
+        """(text, target) of a command to the motor seen on the bus. target: deg, None (no position), or False (unchanged)"""
+        d = bytes(data)
+
+        def i32(o=0):
+            return struct.unpack(">i", d[o:o + 4])[0]
+        try:
+            if packet == ce.P_MIT and len(d) == 8:
+                kp, kd, pos, vel, tq = ce.unpack_mit(d)
+                return (f"MIT kp {kp / DEG:.4g} N·m/deg  kd {kd / DEG:.4g} N·m·s/deg  pos {pos * DEG:.1f} deg  "
+                        f"vel {vel * DEG:.1f} deg/s  τff {tq:.3f} N·m"), target_of_mit(kp, pos)
+            if packet == ce.P_RPM:
+                return f"velocity {i32() / ERPM_PER_DEGS:.1f} deg/s", None
+            if packet == ce.P_POS:
+                return f"position {i32() / 10000.0:.1f} deg", i32() / 10000.0
+            if packet == ce.P_POSSPD and len(d) == 8:
+                p = i32() / 10000.0
+                sp, ac = struct.unpack(">hh", d[4:8])
+                return (f"position {p:.1f} deg at {sp * 10 / ERPM_PER_DEGS:.1f} deg/s, "
+                        f"{ac * 10 / ERPM_PER_DEGS:.1f} deg/s²"), p
+            if packet == ce.P_CURRENT:
+                return f"current {i32() / 1000.0:.3f} A", None
+            if packet == ce.P_BRAKE:
+                return f"brake {i32() / 1000.0:.3f} A", None
+            if packet == ce.P_DUTY:
+                return f"duty {i32() / 100000.0:.4f}", None
+            if packet == ce.P_ORIGIN:
+                kind = "permanent" if d[:1] == bytes([1]) else "temporary"
+                return f"set origin ({kind})", False
+            if packet == ce.P_DISABLE:
+                return "disable", None
+            if packet == ce.P_FRAMECFG:
+                return "feedback config (writes the flash)", False
+        except struct.error:
+            pass
+        return f"packet {packet}: {d.hex(' ')}", False
+
     def _rx(self):
         import can
         while self.running:
@@ -376,6 +482,18 @@ class CanLink(_Base):
             if m is None or not m.is_extended_id or (m.arbitration_id & 0xFF) != self.devid:
                 continue
             fid = (m.arbitration_id >> 8) & 0x1FFFFF
+            if fid in ce.PNAMES:                    # a command to the motor: another master (in listen: the one we watch)
+                text, target = self.decode_command(fid, m.data)
+                with self.lock:
+                    self.buscmd = text
+                    self.buscount += 1
+                    if self.listen:
+                        if target is not False:
+                            self.target = target
+                    else:
+                        self.warning = f"another master sends commands to id 0x{self.devid:02X}: {text}"
+                self.log(f"rx command {text}")
+                continue
             with self.lock:
                 if fid == ce.F_STATUS and len(m.data) == 8:
                     p, s, c = struct.unpack(">hhh", bytes(m.data[:6]))
@@ -383,8 +501,9 @@ class CanLink(_Base):
                         self.disable_acks += 1
                         continue                    # the answer to the disable packet: the error byte is not an error
                     count = (self.motor[6] + 1) if self.motor else 1
+                    sat = self.pos32 is None and abs(p) >= 32000
                     pos = (self.pos32 if self.pos32 is not None else p / 10.0) * math.pi / 180.0
-                    self.motor = (time.time(), pos, s * 10 * ce.ERPM2RADS, c / 100.0, m.data[6], m.data[7], count)
+                    self._store(time.time(), pos, s * 10 * ce.ERPM2RADS, c / 100.0, m.data[6], m.data[7], count, sat)
                 elif fid == ce.F_POS32 and len(m.data) >= 4:
                     self.pos32 = struct.unpack(">i", bytes(m.data[:4]))[0] / 10000.0
                 elif fid == ce.F_START:

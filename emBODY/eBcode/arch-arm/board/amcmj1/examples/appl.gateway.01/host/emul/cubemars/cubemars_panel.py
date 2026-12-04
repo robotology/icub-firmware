@@ -4,10 +4,15 @@ Command panel of the CubeMars AK70-9, real or emulated (cubemars_emulator.py). T
 
     cubemars_panel.py --backend tether --board 10.0.1.99      through the amcmj1: TETHER rpc only (cubelink.BoardLink)
     cubemars_panel.py --backend can --interface vector --channel 0 --app-name none     a CAN master, no board (cubelink.CanLink)
+    cubemars_panel.py --backend can --listen ...              never transmits: it watches the motor driven by someone else
 
 The window (all values in degrees, deg/s, deg/s2, N*m, A):
   - top: the backend, the state, ENABLE / DISABLE (tether only) and STOP
-  - the state of the motor: pos, vel, current, temperature, error (tether: IDcubeSTATE at 5 Hz; can: the status frames)
+  - the state of the motor: pos, vel, current, temperature, error (tether: IDcubeSTATE at 20 Hz; can: the status frames)
+  - a dial w/ the position of the motor (and the target of the last position command) and the plots of the last 10 s of
+    position, velocity, current. They show the feedback of the motor, whatever it is (emulator or real AK70-9): grey and
+    "no feedback" if nothing came in the last STALE_S seconds
+  - can --listen: no commands and no config; the last command to the motor seen on the bus (e.g. from the amcmj1)
   - Servo: velocity, position (w/ speed and acceleration), current, zero here
   - MIT: Kp, Kd, position, velocity, torque ff, Send, three presets. Kp and Kd per degree: N*m/deg, N*m*s/deg
   - config (closed): tether: canid, repeatms, watchdogms, INIT and the limits of the board (LIMITS); can: the soft limits of
@@ -23,17 +28,18 @@ import math
 import os
 import queue
 import sys
-import threading
 import time
 
 import cubemars_emulator as ce
 import cubelink
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "shared"))
-from panelkit import Tooltip, Worker     # noqa: E402
+from panelkit import Dial, Plot, Tooltip, Worker     # noqa: E402
 
 DEG = 180.0 / math.pi                   # rad -> deg
 ERPM_PER_DEGS = 126.0 / 6.0             # deg/s at the output -> ERPM (14 pole pairs, reduction 9): ERPM = 21 * deg/s
+PLOT_SECONDS = 10.0                     # the window of the plots
+STALE_S = 0.5                           # no feedback for longer: the dial goes grey
 
 # the servo ranges of amc.gtw (cube::valid(ServoCmd)) and of the manual: the same
 SERVO_RANGES = {
@@ -50,6 +56,14 @@ TIPS = {
                       "setpoints of the panel while the Speedgoat sends command frames.",
     "backend_can": "CAN: the panel is the CAN master, no board in between. Only one master per motor:\n"
                    "the CubeMars of the amcmj1 must not be enabled.",
+    "backend_listen": "CAN, listen only: the panel never transmits. It decodes the status frames of the motor and the\n"
+                      "commands that another master (e.g. the amcmj1) sends to it. Nothing to command here.",
+    "dial": "The position of the motor, from its feedback (tether: IDcubeSTATE of the board; can: the status frames 0x29).\n"
+            "The needle is the position mod 360, below the full value. The orange mark is the target of the last\n"
+            "position command (servo position, MIT w/ Kp > 0). Grey: no feedback in the last 0.5 s.\n"
+            "The status frame carries ±3200 deg: beyond it 'saturated' (the 0x2A frame has the full position).",
+    "plots": "The last 10 s of the feedback of the motor: position, velocity, current.",
+    "buscmd": "The last command to the motor seen on the bus, decoded, and how many so far.",
     "ENABLE": "OPcubeENABLE: init w/ the config if needed, then start.",
     "DISABLE": "OPcubeDISABLE: the board sends the disable packet (packet 15) and stops forwarding setpoints.",
     "STOP": "Stops the motor now and the keepalive of the panel.\nTether: OPcubeSTOP. CAN: the MIT of rest and the disable packet.",
@@ -91,6 +105,7 @@ def run_gui(link, devid):
     from tkinter import ttk, messagebox
 
     board = getattr(link, "is_board", False)
+    listen = getattr(link, "listen", False)
     worker = Worker()
     root = tk.Tk()
     root.title(f"CubeMars panel - id 0x{devid:02X}")
@@ -120,13 +135,14 @@ def run_gui(link, devid):
     ttk.Label(top, text="CubeMars panel", font=("Segoe UI", 11, "bold")).pack(side="left")
     chip = ttk.Label(top, text=link.describe() + f" · id 0x{devid:02X}", padding=(8, 2), relief="groove")
     chip.pack(side="left", padx=10)
-    Tooltip(chip, TIPS["backend_tether"] if board else TIPS["backend_can"])
+    Tooltip(chip, TIPS["backend_tether"] if board else TIPS["backend_listen"] if listen else TIPS["backend_can"])
     statechip = tk.StringVar(value="")
     ttk.Label(top, textvariable=statechip, padding=(6, 2)).pack(side="left")
-    stopbtn = tk.Button(top, text="STOP", bg="#c2410c", fg="white", activebackground="#9a3412", font=("Segoe UI", 10, "bold"),
-                        width=8, command=lambda: do("STOP", link.stop))
-    stopbtn.pack(side="right")
-    Tooltip(stopbtn, TIPS["STOP"])
+    if not listen:
+        stopbtn = tk.Button(top, text="STOP", bg="#c2410c", fg="white", activebackground="#9a3412",
+                            font=("Segoe UI", 10, "bold"), width=8, command=lambda: do("STOP", link.stop))
+        stopbtn.pack(side="right")
+        Tooltip(stopbtn, TIPS["STOP"])
     if board:
         b = ttk.Button(top, text="DISABLE", command=lambda: do("DISABLE", link.disable))
         b.pack(side="right", padx=4)
@@ -144,6 +160,31 @@ def run_gui(link, devid):
     ttk.Label(sf, textvariable=boardtext, font=mono, foreground="#555").pack(anchor="w")
     warntext = tk.StringVar(value="")
     ttk.Label(sf, textvariable=warntext, foreground="#b45309").pack(anchor="w")
+    bustext = tk.StringVar(value="")
+    if listen:
+        lb = ttk.Label(sf, textvariable=bustext, font=mono, foreground="#1d4ed8")
+        lb.pack(anchor="w")
+        Tooltip(lb, TIPS["buscmd"])
+
+    # ---- the dial and the plots: the feedback of the motor
+    vw = ttk.Frame(root, padding=(10, 4))
+    vw.pack(fill="x")
+    dial = Dial(vw, size=200)
+    dial.widget().pack(side="left", anchor="n")
+    Tooltip(dial.widget(), TIPS["dial"])
+    pf = ttk.Frame(vw)
+    pf.pack(side="left", padx=(10, 0), anchor="n")
+    plots = (Plot(pf, 620, 80, PLOT_SECONDS, [("position", "#0284c7")], "deg", symmetric=False, minspan=10.0),
+             Plot(pf, 620, 80, PLOT_SECONDS, [("velocity", "#16a34a")], "deg/s", minspan=10.0),
+             Plot(pf, 620, 80, PLOT_SECONDS, [("current", "#9333ea")], "A", minspan=0.1))
+    for pl in plots:
+        pl.widget().pack(pady=(0, 2))
+        Tooltip(pl.widget(), TIPS["plots"])
+
+    if listen:
+        run_loop(root, link, worker, status, dial, plots, motortext, boardtext, warntext, statechip, bustext, board, listen,
+                 None, None)
+        return
 
     # ---- the tabs
     nb = ttk.Notebook(root)
@@ -409,7 +450,14 @@ def run_gui(link, devid):
             logbox.pack_forget()
     logon.trace_add("write", lambda *_a: on_log())
 
-    # ---- the timer of the window: the only place where the state of the link reaches tkinter
+    run_loop(root, link, worker, status, dial, plots, motortext, boardtext, warntext, statechip, bustext, board, listen,
+             (logon, logbox), (show_ranges, fill_limits))
+
+
+def run_loop(root, link, worker, status, dial, plots, motortext, boardtext, warntext, statechip, bustext, board, listen,
+             log, ranges):
+    """the timer of the window: the only place where the state of the link reaches tkinter. log: (the log checkbox var, the
+    text box) or None; ranges: (show_ranges, fill_limits) or None (listen: no commands, no config)"""
     limitsfilled = {"done": False}
 
     def poll():
@@ -425,18 +473,26 @@ def run_gui(link, devid):
                 lines.append(link.logq.get_nowait())
             except queue.Empty:
                 break
-        if lines and logon.get():
+        if lines and log is not None and log[0].get():
+            logbox = log[1]
             logbox.configure(state="normal")
             logbox.insert("end", "\n".join(lines) + "\n")
             logbox.see("end")
             logbox.configure(state="disabled")
-        snap = link.snapshot()
+        now = time.time()
+        snap = link.snapshot(since=now - PLOT_SECONDS)
         m = snap["motor"]
         if m is not None:
             t, p, v, c, temp, err, count = m
-            age = max(0.0, time.time() - t)
+            age = max(0.0, now - t)
             motortext.set(f"pos {p * DEG:9.1f} deg   vel {v * DEG:8.1f} deg/s   I {c:6.2f} A   T {temp:3d} °C   "
                           f"err {'none' if err == 0 else err}   [{count} states, {age:3.1f} s ago]")
+            dial.update(p * DEG, snap["target"], stale=age > STALE_S, note="saturated" if snap["saturated"] else "")
+        else:
+            dial.update(None, snap["target"])
+        samples = snap["samples"]
+        for i, pl in enumerate(plots, start=1):
+            pl.draw([(h[0], h[i]) for h in samples], now)
         bd = snap["board"]
         if board and bd:
             if "error" in bd:
@@ -446,13 +502,17 @@ def run_gui(link, devid):
                 boardtext.set(f"board: {bd['state']}, last command {bd['lastcommand']}, commands {bd['commands']}, "
                               f"errors {bd['errors']}, watchdog stops {bd['watchdogs']}")
                 statechip.set(bd["state"])
+        elif listen:
+            statechip.set(f"listen · {snap['buscount']} commands seen")
+            bustext.set(f"on the bus: {snap['buscmd']}" if snap["buscmd"] else "on the bus: no command to the motor yet")
         elif not board:
             statechip.set("keepalive on" if snap["keepalive"] else "idle")
         warntext.set(snap["warning"] or snap["error"])
-        show_ranges()
-        if not limitsfilled["done"]:
-            fill_limits()
-            limitsfilled["done"] = True
+        if ranges is not None:
+            ranges[0]()
+            if not limitsfilled["done"]:
+                ranges[1]()
+                limitsfilled["done"] = True
         root.after(100, poll)
     poll()
 
@@ -473,6 +533,9 @@ def main(argv=None):
     ap.add_argument("--board-port", type=int, default=6666, help="tether: the rpc port of TETHER")
     ap.add_argument("--keepalive-hz", type=float, default=None, help="the last setpoint is written again at this rate "
                                                                        "(default: tether 20, can 50)")
+    ap.add_argument("--poll-hz", type=float, default=20.0, help="tether: the rate of IDcubeSTATE for the dial (default 20)")
+    ap.add_argument("--listen", action="store_true", help="can: never transmit, only decode the feedback and the commands "
+                                                          "on the bus")
     ap.add_argument("--interface", default="vector", help="can: python-can interface: vector, virtual, socketcan, pcan ...")
     ap.add_argument("--channel", default="0", help="can: vector: the channel")
     ap.add_argument("--app-name", default="none", help="can: vector: application name in Vector Hardware Config; 'none' = global index")
@@ -481,9 +544,13 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if not 0 <= a.id <= 0xFF:
         ap.error("--id must be in [0, 255]")
+    if a.listen and a.backend != "can":
+        ap.error("--listen is for --backend can")
+    if not 1.0 <= a.poll_hz <= 100.0:
+        ap.error("--poll-hz must be in [1, 100]")
     if a.backend == "tether":
         try:
-            link = cubelink.BoardLink(a.board, a.board_port, keepalive_hz=a.keepalive_hz or 20.0)
+            link = cubelink.BoardLink(a.board, a.board_port, keepalive_hz=a.keepalive_hz or 20.0, poll_hz=a.poll_hz)
         except (ConnectionError, OSError) as e:
             print(f"cannot use the board: {e}", file=sys.stderr)
             return 1
@@ -507,7 +574,8 @@ def main(argv=None):
     except Exception as e:                      # noqa
         print(f"cannot open the bus {kw}: {e}", file=sys.stderr)
         return 1
-    link = cubelink.CanLink(bus, a.id, keepalive_hz=a.keepalive_hz or 50.0, describe=f"CAN · {a.interface} ch {a.channel}")
+    link = cubelink.CanLink(bus, a.id, keepalive_hz=a.keepalive_hz or 50.0, describe=f"CAN · {a.interface} ch {a.channel}",
+                            listen=a.listen)
     try:
         run_gui(link, a.id)
     finally:

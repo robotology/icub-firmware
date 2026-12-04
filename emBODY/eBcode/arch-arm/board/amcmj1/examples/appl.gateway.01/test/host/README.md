@@ -31,7 +31,7 @@ python3 test/host/test_cubelink.py ./tether_pcgateway
 python3 test/host/test_paxlink.py ./tether_pcgateway
 ```
 
-Expected: `32/32 gateway checks passed`, `14/14 cubedriver checks passed`, no error from the Dictionary, `20/20 cubelink
+Expected: `32/32 gateway checks passed`, `14/14 cubedriver checks passed`, no error from the Dictionary, `24/24 cubelink
 checks passed`, `14/14 paxlink checks passed`.
 
 `tether_pcgateway` by hand, to try the panel or `embot-tether` w/out a board (the panel needs Python w/ tkinter):

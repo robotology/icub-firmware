@@ -94,6 +94,12 @@ def main():
         check(int(sv['packet']) == 3 and abs(sv['a'] - 1890.0) < 1e-3, 'OPcubeSERVO velocity 90 deg/s: IDcubeSERVO')
         m = link.snapshot()['motor']
         check(m is not None and abs(m[2] * 180 / math.pi - 90.0) < 5.0, 'the model follows the servo velocity')
+        snap = link.snapshot(since=time.time() - 1.0)
+        n = len(snap['samples'])
+        check(n >= 12, f'the history for the dial and the plots: {n} samples in 1 s (IDcubeSTATE at 20 Hz)')
+        check(snap['target'] is None, 'a velocity command has no target')
+        link.servo('posvel', 90.0, 90.0 * 21.0, 360.0 * 21.0)
+        check(link.snapshot()['target'] == 90.0, 'a position-velocity command: target 90 deg')
 
         # another client changes the setpoint
         other = tc.RpcClient('127.0.0.1', RPC)
@@ -122,6 +128,7 @@ def main():
         link.stop()
         time.sleep(0.3)
         check(link.snapshot()['board']['state'] == 'initialised' and not link.snapshot()['keepalive'], 'STOP: initialised, no keepalive')
+        check(link.snapshot()['target'] is None, 'STOP: no target')
         ok, why = expect_error(link.mit, 0.0, 2.0, 0.0, 1.0, 0.0, text='not running')
         check(ok, f'MIT when not running: nak ({why})')
         link.setlimits(25.0, 3.0, 12.56, 20.0, 3.0)

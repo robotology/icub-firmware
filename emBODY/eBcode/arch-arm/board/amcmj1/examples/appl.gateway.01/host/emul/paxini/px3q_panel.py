@@ -23,7 +23,7 @@ import time
 import paxlink
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "shared"))
-from panelkit import Tooltip, Worker     # noqa: E402
+from panelkit import Plot, Tooltip, Worker     # noqa: E402
 
 PLOT_SECONDS = 10.0
 COLORS = {"Mx": "#1f6fb4", "My": "#e07b00", "Mz": "#2a9d3a"}
@@ -145,49 +145,15 @@ def run_gui(link):
     boardtext = tk.StringVar(value="")
     ttk.Label(root, textvariable=boardtext, font=mono, foreground="#555", padding=(10, 0)).pack(anchor="w")
 
-    # ---- the plot: a canvas, three polylines, a symmetric y axis that follows the data
-    W, H, PAD = 840, 260, 44
-    cv = tk.Canvas(root, width=W, height=H, background="white", highlightthickness=1, highlightbackground="#ccc")
-    cv.pack(padx=10, pady=8)
-    Tooltip(cv, TIPS["plot"])
+    # ---- the plot: three series, a symmetric y axis that follows the data (panelkit.Plot)
+    plot = Plot(root, 840, 260, PLOT_SECONDS, [(name, COLORS[name]) for name in ("Mx", "My", "Mz")], label="")
+    plot.widget().pack(padx=10, pady=8)
+    Tooltip(plot.widget(), TIPS["plot"])
     leg = ttk.Frame(root, padding=(10, 0))
     leg.pack(anchor="w")
     for name, col in COLORS.items():
         tk.Label(leg, text=f"— {name}", fg=col, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 12))
     ttk.Label(leg, text=f"last {PLOT_SECONDS:g} s", foreground="#555").pack(side="left")
-    yscale = {"max": 1.0}
-
-    def draw(samples, now):
-        cv.delete("all")
-        if samples:
-            peak = max(max(abs(s[1]), abs(s[2]), abs(s[3])) for s in samples)
-            target = max(0.1, peak * 1.2)
-            yscale["max"] = target if target > yscale["max"] else max(target, yscale["max"] * 0.98)
-        ymax = yscale["max"]
-        x0, x1, y0, y1 = PAD, W - 10, 10, H - 24
-
-        def X(t):
-            return x0 + (x1 - x0) * (1.0 - (now - t) / PLOT_SECONDS)
-
-        def Y(v):
-            return (y0 + y1) / 2 - (y1 - y0) / 2 * (v / ymax)
-        for v in (-ymax, -ymax / 2, 0.0, ymax / 2, ymax):
-            y = Y(v)
-            cv.create_line(x0, y, x1, y, fill="#e6e6e6" if v else "#bbbbbb")
-            cv.create_text(x0 - 4, y, text=f"{v:.3g}", anchor="e", fill="#555", font=("Segoe UI", 8))
-        for k in range(0, int(PLOT_SECONDS) + 1, 2):
-            x = X(now - k)
-            cv.create_line(x, y1, x, y1 + 4, fill="#999")
-            cv.create_text(x, y1 + 12, text=f"-{k} s" if k else "now", fill="#555", font=("Segoe UI", 8))
-        if len(samples) < 2:
-            return
-        step = max(1, len(samples) // (x1 - x0))              # at most one point per pixel
-        pts = samples[::step]
-        for i, name in enumerate(("Mx", "My", "Mz"), start=1):
-            coords = []
-            for s in pts:
-                coords.extend((X(s[0]), Y(s[i])))
-            cv.create_line(*coords, fill=COLORS[name], width=1.5)
 
     # ---- status line
     low = ttk.Frame(root, padding=(10, 6))
@@ -219,7 +185,7 @@ def run_gui(link):
         if st:
             boardtext.set(f"board: {st['state']}, last command {st['lastcommand']}, commands {st['commands']}, errors {st['errors']}")
         errtext.set(snap["error"])
-        draw(snap["samples"], now)
+        plot.draw(snap["samples"], now)
         root.after(100, poll)
     poll()
 
