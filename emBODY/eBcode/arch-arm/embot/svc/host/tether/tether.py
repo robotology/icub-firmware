@@ -217,7 +217,9 @@ class RpcCli:
         self.stop = threading.Event()
         self.lock = threading.Lock()
         self.prompting = False
-        self.interactive = readline is not None and sys.stdin.isatty() and sys.stdout.isatty()
+        # on a terminal the prompt is written again after a line that arrives while the user is at the prompt. w/ readline
+        # (Linux, macOS) also what the user is typing is written again; w/out it (Windows) the prompt only
+        self.interactive = sys.stdin.isatty() and sys.stdout.isatty()
         self.capture = None            # a queue while a transaction waits for its reply
 
     def set_dictionary(self, proto, info=None):
@@ -227,9 +229,13 @@ class RpcCli:
     def out(self, text):
         """prints without destroying the line the user is typing"""
         with self.lock:
-            if self.interactive and self.prompting:
+            if self.interactive and self.prompting and readline is not None:
                 buf = readline.get_line_buffer()
                 sys.stdout.write('\r\033[K' + text + '\n' + PROMPT + buf)
+            elif self.interactive and self.prompting:
+                # no readline: the line typed so far is not known. '\r' goes back over the prompt, which the text
+                # overwrites (no escape sequences: the console of Windows may not have them enabled)
+                sys.stdout.write('\r' + text.ljust(len(PROMPT)) + '\n' + PROMPT)
             else:
                 sys.stdout.write(text + '\n')
             sys.stdout.flush()
