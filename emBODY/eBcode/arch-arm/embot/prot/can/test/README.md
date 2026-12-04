@@ -11,7 +11,19 @@ They run on a PC (Linux or WSL, g++ >= 9) and do not need any board.
 
 
 
-## How to run
+## How to build with CMake
+
+`CMakeLists.txt` builds the code of `..` as a library and, on top of it, `roundtrip`, `compat` and the tool `canpayloadof`
+(see `canpayloadof/README.md`):
+
+    cmake -S . -B build -DICUB_FWSH=~/rob/icub-firmware-shared
+    cmake --build build
+    ctest --test-dir build
+
+The comparison of `compat` against robotology devel needs two source trees, so it stays in `run_tests.sh`.
+
+
+## How to run the comparison w/ run_tests.sh
 
     export ICUB_FW_DEVEL=~/rob/icub-firmware
     export ICUB_FWSH_DEVEL=~/rob/icub-firmware-shared

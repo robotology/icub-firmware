@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <type_traits>
@@ -382,11 +383,37 @@ flowchart LR
             return load(t, p, i, d, shift);
         } 
         
+        // the measurement unit of the floating point gain returned by get(). it depends on the PIDtype
+        // (see "The embot::prot::can::motor::PID explained" above)
+        static constexpr const char * unit(PIDtype t, Gain g)
+        {
+            constexpr std::array<const char *, 3> curr { "V/A", "V/(A s)", "V s/A" };               // current -> voltage
+            constexpr std::array<const char *, 3> vel { "A/(deg/s)", "A/deg", "A s^2/deg" };        // velocity -> current
+            constexpr std::array<const char *, 3> pos { "1/s", "1/s^2", "-" };                      // position -> velocity
+            const size_t i = embot::core::tointegral(g);
+            if(i >= 3) { return "?"; }
+            switch(t)
+            {
+                case PIDtype::CURR:     { return curr[i]; }
+                case PIDtype::VEL:
+                case PIDtype::VEL_CURR: { return vel[i]; }
+                case PIDtype::POS:      { return pos[i]; }
+                default:                { return "?"; }
+            }
+        }
+
+        // it prints the int16_t values transported by CAN and also the effective floating point gains, as get() gives them
         std::string to_string() const
         {
-            return std::string("{") + Converter::to_string(type) + " (kp, ki, kd, ks) = (" + std::to_string(kp) + ", " + std::to_string(ki) + ", " + std::to_string(kd) + ", " + std::to_string(ks) + ")}"; 
+            char eff[128] = {0};
+            snprintf(eff, sizeof(eff), "%.7g %s, %.7g %s, %.7g %s",
+                                       get(Gain::P), unit(type, Gain::P),
+                                       get(Gain::I), unit(type, Gain::I),
+                                       get(Gain::D), unit(type, Gain::D));
+            return std::string("{") + Converter::to_string(type) + " (kp, ki, kd, ks) = (" + std::to_string(kp) + ", " + std::to_string(ki) + ", " + std::to_string(kd) + ", " + std::to_string(ks) + ")"
+                                    + " -> (kp, ki, kd) = (" + eff + ")}";
         }
-    };  
+    };
   
 
     struct PIDlimits
@@ -440,7 +467,10 @@ flowchart LR
         
         std::string to_string() const
         {
-            return std::string("{(nominal, peak, overload) = (") + std::to_string(nominal) + ", " + std::to_string(peak) + ", " + std::to_string(overload) + ") [mA]}"; 
+            char eff[64] = {0};
+            snprintf(eff, sizeof(eff), "%.7g, %.7g, %.7g", Converter::to_ampere(nominal), Converter::to_ampere(peak), Converter::to_ampere(overload));
+            return std::string("{(nominal, peak, overload) = (") + std::to_string(nominal) + ", " + std::to_string(peak) + ", " + std::to_string(overload) + ") [mA]"
+                                + " = (" + eff + ") [A]}";
         }
     };  
 
