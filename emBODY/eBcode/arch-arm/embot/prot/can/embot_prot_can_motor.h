@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstddef>
 #include <cstring>
 #include <limits>
 #include <type_traits>
@@ -668,6 +669,35 @@ flowchart LR
             static constexpr size_t size {6};
             static constexpr ID id {IDnone};
         };  static_assert(sizeof(vTEMPLATE) == 8, "size must be 8");
+        
+        // the description of a field inside the 6 bytes of DATA of a SET / GET message (see motorparam::vBEMF, generic::vTargetPOS, ...).
+        // every vXXX has a constexpr table of its fields, so that a generic code (e.g. a tool on host) can form and parse 
+        // the DATA w/out knowing each struct. the offsets are verified against the struct w/ static_assert()
+        enum class FieldType : uint8_t { f32 = 0, f16 = 1, i16 = 2, u8 = 3, bytes = 4 };
+        
+        struct Field
+        {
+            const char *name {""};      // the name of the member of the vXXX
+            const char *unit {""};      // the measurement unit: "" if it has none, "?" if it is not documented
+            FieldType type {FieldType::u8};
+            uint8_t offset {0};         // the position inside the 6 bytes of DATA
+            uint8_t size {0};           // in bytes
+            const char *choices {""};   // only for a u8 which is an enum: the names of its values in order, separated by '|' (e.g. "none|bc")
+            
+            constexpr Field(const char *n, const char *u, FieldType t, uint8_t o, uint8_t s, const char *c) 
+                : name(n), unit(u), type(t), offset(o), size(s), choices(c) {}
+        };
+        
+        // a view of the table of fields of a vXXX
+        struct Fields
+        {
+            const Field *data {nullptr};
+            size_t size {0};
+            
+            constexpr Fields(const Field *d, size_t s) : data(d), size(s) {}
+            constexpr const Field * begin() const { return data; }
+            constexpr const Field * end() const { return data + size; }
+        };
 
         template<typename T>    
         struct Data 
@@ -831,7 +861,11 @@ flowchart LR
             
             static constexpr size_t size {6};
             static constexpr motorparam::ID id {motorparam::ID::GENERIC};
+            static constexpr std::array<basic::Field, 1> fields {{
+                basic::Field {"data", "", basic::FieldType::bytes, 0, 6, ""}
+            }};
         };  static_assert(sizeof(vGENERIC) == 8, "size must be 8");
+            static_assert(offsetof(vGENERIC, generic) == 0, "fields of vGENERIC");
         
         struct vBEMF
         {
@@ -850,7 +884,11 @@ flowchart LR
             
             static constexpr size_t size {6};
             static constexpr motorparam::ID id {motorparam::ID::BEMF};            
+            static constexpr std::array<basic::Field, 1> fields {{
+                basic::Field {"kbemf", "?", basic::FieldType::f32, 0, 4, ""}
+            }};
         };  static_assert(sizeof(vBEMF) == 8, "size must be 8");
+            static_assert(offsetof(vBEMF, kbemf) == 0, "fields of vBEMF");
             
         struct vHALL
         {
@@ -871,7 +909,12 @@ flowchart LR
             
             static constexpr size_t size {6};
             static constexpr motorparam::ID id {motorparam::ID::HALL};                        
-        };  static_assert(sizeof(vHALL) == 8, "size must be 8");   
+            static constexpr std::array<basic::Field, 2> fields {{
+                basic::Field {"offset", "deg", basic::FieldType::i16, 0, 2, ""},
+                basic::Field {"swapmode", "", basic::FieldType::u8, 2, 1, "none|bc"}
+            }};
+        };  static_assert(sizeof(vHALL) == 8, "size must be 8");
+            static_assert((offsetof(vHALL, offset) == 0) && (offsetof(vHALL, swapmode) == 2), "fields of vHALL");   
         
         struct vELECTR_VMAX
         {
@@ -890,7 +933,11 @@ flowchart LR
             
             static constexpr size_t size {6};
             static constexpr motorparam::ID id {motorparam::ID::ELECTR_VMAX};
+            static constexpr std::array<basic::Field, 1> fields {{
+                basic::Field {"vmax", "V", basic::FieldType::f32, 0, 4, ""}
+            }};
         };  static_assert(sizeof(vELECTR_VMAX) == 8, "size must be 8");
+            static_assert(offsetof(vELECTR_VMAX, vmax) == 0, "fields of vELECTR_VMAX");
                 
 
 
@@ -909,6 +956,19 @@ flowchart LR
                 case ID::HALL:          { return Data<vHALL>{d.getdata()}.to_string(); }
                 case ID::ELECTR_VMAX:   { return Data<vELECTR_VMAX>{d.getdata()}.to_string(); }
                 default:                { return d.to_string(); }
+            }
+        }
+        
+        // the fields of the DATA of an ID. an unknown ID gives no fields
+        constexpr basic::Fields fields(ID id)
+        {
+            switch(id)
+            {
+                case ID::GENERIC:       { return {vGENERIC::fields.data(), vGENERIC::fields.size()}; }
+                case ID::BEMF:          { return {vBEMF::fields.data(), vBEMF::fields.size()}; }
+                case ID::HALL:          { return {vHALL::fields.data(), vHALL::fields.size()}; }
+                case ID::ELECTR_VMAX:   { return {vELECTR_VMAX::fields.data(), vELECTR_VMAX::fields.size()}; }
+                default:                { return {nullptr, 0}; }
             }
         }
     
@@ -956,7 +1016,11 @@ flowchart LR
             }
             static constexpr size_t size {6};
             static constexpr generic::ID id {generic::ID::GENERIC};
+            static constexpr std::array<basic::Field, 1> fields {{
+                basic::Field {"data", "", basic::FieldType::bytes, 0, 6, ""}
+            }};
         };  static_assert(sizeof(vGENERIC) == 8, "size must be 8");
+            static_assert(offsetof(vGENERIC, generic) == 0, "fields of vGENERIC");
         
         struct vTargetPOS
         {
@@ -966,13 +1030,18 @@ flowchart LR
             uint16_t filler {0};
             std::string to_string() const
             {
-                char ss[64] = {0};
-                snprintf(ss, sizeof(ss), "position = %.7g deg, withvelocity = %.5g deg/s", static_cast<double>(position), static_cast<double>(withvelocity));
+                char ss[80] = {0};
+                snprintf(ss, sizeof(ss), "position = %.7g deg, withvelocity = %.7g deg/s", static_cast<double>(position), static_cast<double>(withvelocity));
                 return std::string("[ID::TargetPOS | ") + ss + "]";
             }
             static constexpr size_t size {6};
             static constexpr generic::ID id {generic::ID::TargetPOS};
+            static constexpr std::array<basic::Field, 2> fields {{
+                basic::Field {"position", "deg", basic::FieldType::f32, 0, 4, ""},
+                basic::Field {"withvelocity", "deg/s", basic::FieldType::f16, 4, 2, ""}
+            }};
         };  static_assert(sizeof(vTargetPOS) == 8, "size must be 8");
+            static_assert((offsetof(vTargetPOS, position) == 0) && (offsetof(vTargetPOS, withvelocity) == 4), "fields of vTargetPOS");
             
     
 
@@ -989,6 +1058,17 @@ flowchart LR
                 case ID::GENERIC:       { return Data<vGENERIC>{d.getdata()}.to_string(); }
                 case ID::TargetPOS:     { return Data<vTargetPOS>{d.getdata()}.to_string(); }
                 default:                { return d.to_string(); }
+            }
+        }
+        
+        // the fields of the DATA of an ID. an unknown ID gives no fields
+        constexpr basic::Fields fields(ID id)
+        {
+            switch(id)
+            {
+                case ID::GENERIC:       { return {vGENERIC::fields.data(), vGENERIC::fields.size()}; }
+                case ID::TargetPOS:     { return {vTargetPOS::fields.data(), vTargetPOS::fields.size()}; }
+                default:                { return {nullptr, 0}; }
             }
         }
 

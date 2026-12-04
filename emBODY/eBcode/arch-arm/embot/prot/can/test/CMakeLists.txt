@@ -68,11 +68,18 @@ target_link_libraries(compat PRIVATE embot_prot_can)
 add_executable(tostrings tostrings.cpp)
 target_link_libraries(tostrings PRIVATE embot_prot_can)
 
-add_executable(canpayloadof canpayloadof/canpayloadof.cpp)
-target_link_libraries(canpayloadof PRIVATE embot_prot_can)
-if(MINGW)
-    # a self contained .exe: no need of the MinGW dlls in the PATH
-    target_link_options(canpayloadof PRIVATE -static)
+# canpayloadof takes the values of SET_MOTOR_PARAM and SET from the tables of fields of embot (basic::Fields), 
+# which are not in older versions of embot_prot_can_motor.h: w/ them the tool is not built
+file(STRINGS ${CAN_DIR}/embot_prot_can_motor.h EMBOT_HAS_FIELDS REGEX "struct Fields")
+if(EMBOT_HAS_FIELDS)
+    add_executable(canpayloadof canpayloadof/canpayloadof.cpp)
+    target_link_libraries(canpayloadof PRIVATE embot_prot_can)
+    if(MINGW)
+        # a self contained .exe: no need of the MinGW dlls in the PATH
+        target_link_options(canpayloadof PRIVATE -static)
+    endif()
+else()
+    message(STATUS "canpayloadof is not built: embot_prot_can_motor.h has no basic::Fields (it is older than the tool)")
 endif()
 if(MSVC)
     # MSVC: accept utf-8 sources, conforming C++, no warnings about the standard C functions

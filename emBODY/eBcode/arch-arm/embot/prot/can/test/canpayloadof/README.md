@@ -29,9 +29,9 @@ How to build the tool: see `../QUICKSTART-build.md`.
 | polling  | 83, 102, 106, 126 | `GET_POS_PID`, `GET_CURRENT_PID`, `GET_VELOCITY_PID`, `GET_PID` | form the request, decode request and reply |
 | polling  | 2, 6, 91    | `GET_MOTOR_PARAM`, `GET`, `GET_FIRMWARE_VERSION` | form the request, decode request and reply |
 | periodic | 15 (0xF)    | `TARGETS` (alias `EMSTO2FOC_DESIRED_CURRENT`) | form, decode |
-| periodic | 0  (0x0)    | `FOC`                   | decode |
-| periodic | 3  (0x3)    | `STATUS`                | decode |
-| periodic | 12 (0xC)    | `ADDITIONAL_STATUS`     | decode |
+| periodic | 0  (0x0)    | `FOC`                   | form (to simulate a board), decode |
+| periodic | 3  (0x3)    | `STATUS`                | form (to simulate a board), decode |
+| periodic | 12 (0xC)    | `ADDITIONAL_STATUS`     | form (to simulate a board), decode |
 
 
 ## 2. The frames
@@ -135,7 +135,7 @@ Open point: neither the document nor the embot code tell the units of `ROTINDEXO
 |-------------|-----------|
 | GENERIC     | 6 bytes |
 | BEMF        | 2-5: `KBEMF` float32 [unit not documented], 6-7: unused |
-| HALL        | 2-3: `OFFSET` int16_t [deg], 4: `SWAP` (0x00 none, 0x01 BC swap), 5-7: unused |
+| HALL        | 2-3: `OFFSET` int16_t [deg], 4: `SWAP` (0x00 none, 0x01 BC swap), 5-7: unused (in `canpayloadof`: `--offset`, `--swapmode`) |
 | ELECTR_VMAX | 2-5: `VMAX` float32 [V], 6-7: unused |
 
 ### 3.7 `SET` (size 8)
@@ -207,13 +207,24 @@ and -10 deg/s becomes -5.49 deg/s. A position of 190 deg wraps to -170 deg.
 
 In C++: `Message_TARGETS::Info::set(i, value, Type)` and `get(i, Type)`.
 
-### 5.2 Messages sent by the boards (decode only)
+### 5.2 Messages sent by the boards
 
-| Message             | CMD | CAN ID          | Payload |
-|---------------------|-----|-----------------|---------|
-| `FOC`               | 0   | `0x1<address>0` | 0-1 current `int16_t` [mA], 2-3 velocity `int16_t` [icubdeg/ms], 4-7 position `int32_t` [icubdeg] |
-| `STATUS`            | 3   | `0x1<address>3` | 0 control mode, 1 quad encoder state (flags), 2-3 pwm `int16_t` (+/-32000 = +/-100 %), 4-7 motor fault state (flags) |
-| `ADDITIONAL_STATUS` | 12  | `0x1<address>C` | 0-1 tbd, 2-3 temperature `int16_t` [raw] (size 4) |
+`canpayloadof` decodes them and also forms them, which is useful to simulate a board towards its receiver
+(the ems, a simulink model, ...). The address of the board is `--from`.
+
+| Message             | CMD | CAN ID          | Payload | Values of `canpayloadof` |
+|---------------------|-----|-----------------|---------|--------------------------|
+| `FOC`               | 0   | `0x1<address>0` | 0-1 current `int16_t` [mA], 2-3 velocity `int16_t` [icubdeg/ms], 4-7 position `int32_t` [icubdeg] | `--current` [A], `--velocity` [deg/s], `--position` [deg] |
+| `STATUS`            | 3   | `0x1<address>3` | 0 control mode, 1 quad encoder state (flags), 2-3 pwm `int16_t` (+/-32000 = +/-100 %), 4-7 motor fault state (flags) | `--mode` (a name or a number), `--qestate`, `--pwm` [%], `--faults` |
+| `ADDITIONAL_STATUS` | 12  | `0x1<address>C` | 0-1 tbd, 2-3 temperature `int16_t` [raw] (size 4) | `--temperature`, `--tbd` |
+
+Things to know:
+
+- in `FOC` the velocity has the same resolution of 5.49 deg/s of `TARGETS`, whilst the position is on 32 bits,
+  so it does not wrap around at +/-180 deg (720 deg is 131072 icubdeg);
+- in `STATUS` `--mode` takes also a number, to send a value which is not a valid control mode (e.g. `--mode 0x77`);
+- the values of these messages all have a default: w/ only `--cmd` the tool tells what they accept,
+  w/ at least one value (also `--from`) it forms the frame.
 
 
 ## 6. Examples
@@ -230,12 +241,15 @@ All produced by `canpayloadof`, so w/ the float32 arithmetic of the boards (moto
 | `SET_VELOCITY_PID` kp = 0.05, ki = 1.2, kd = 0, motor 1     | `E9 20 03 00 4B 00 00 04` |
 | `SET_MOTOR_CONFIG` encoder + index, 4096, 0, 8 poles, 0     | `77 09 00 10 00 00 08 00` |
 | `SET_TEMPERATURE_LIMIT` 3000                                | `79 B8 0B` |
-| `SET_MOTOR_PARAM` HALL offset -30 deg, swap bc              | `01 02 E2 FF 01 00 00 00` |
+| `SET_MOTOR_PARAM` HALL offset -30 deg, swapmode bc          | `01 02 E2 FF 01 00 00 00` |
 | `SET_MOTOR_PARAM` ELECTR_VMAX 24 V                          | `01 03 00 00 C0 41 00 00` |
 | `SET` TargetPOS 45.5 deg w/ 10 deg/s                        | `05 01 00 00 36 42 00 49` |
 | `SET_PID` VEL KFF 0.75                                      | `7D 01 07 00 00 00 40 3F` |
 | `GET_PID` CURR KP (request)                                 | `7E 00 02` |
 | `TARGETS --type current --t1 1.5 --t2 -0.25`                | `DC 05 06 FF 00 00 00 00` (ID 0x10F) |
+| `FOC --current 1.5 --velocity -90 --position 123.4 --from 3` | `DC 05 F0 FF C0 57 00 00` (ID 0x130) |
+| `STATUS --mode Current --qestate 0x02 --pwm 30 --faults 0x40 --from 3` | `06 02 80 25 40 00 00 00` (ID 0x133) |
+| `ADDITIONAL_STATUS --temperature 812 --tbd "11 22" --from 3` | `11 22 2C 03` (ID 0x13C) |
 
 
 ## 7. The tool `canpayloadof`
@@ -249,19 +263,55 @@ It uses the very same classes of the boards:
 
 ### 7.1 Usage
 
-Without values, it tells what the message needs:
+W/ only `--cmd` it tells what the message needs, the options of the frame and an example, which is formed for real:
 
     > canpayloadof --cmd SET_CURRENT_PID
-    --cmd SET_CURRENT_PID needs: --kp float [V/A] --ki float [V/(A s)] --kd float [V s/A]
-      optional: --ks int [0..15] (default auto) --motor 0|1 (default 0) --from addr [0..15] (default 0) --to addr [0..15] (default 1)
+    --cmd SET_CURRENT_PID needs: --kp float [V/A] --ki float [V/(A s)] --kd float [V s/A] [--ks 0..15 (default auto)]
+    frame options: [--motor 0|1 (default 0)] [--from 0..15 (default 0)] [--to 0..15 (default 1)]
+    example: canpayloadof --cmd SET_CURRENT_PID --kp 1.2 --ki 0.2 --kd 0
+       gives: [65 CC 4C CC 0C 00 00 0E] w/ id = 0x001
 
-With the values, it prints the frame and the effective values:
+When the values depend on a selector (`--id` of `SET_MOTOR_PARAM` and `SET`, `--param` of `SET_PID`, `--type` of `TARGETS`),
+the help has one line per variant. The values of each `--id` come from the tables of fields of embot (see section 8):
+
+    > canpayloadof --cmd SET_MOTOR_PARAM
+    --cmd SET_MOTOR_PARAM needs: --id, and then:
+      --id GENERIC      [--data "6 bytes in hex" (default zeros)]
+      --id BEMF         --kbemf float [?]
+      --id HALL         --offset int [deg] [--swapmode none|bc (default none)]
+      --id ELECTR_VMAX  --vmax float [V]
+    frame options: [--motor 0|1 (default 0)] [--from 0..15 (default 0)] [--to 0..15 (default 1)]
+    note: the values of each --id come from embot::prot::can::motor::motorparam::fields()
+    example: canpayloadof --cmd SET_MOTOR_PARAM --id HALL --offset -30 --swapmode bc
+       gives: [01 02 E2 FF 01 00 00 00] w/ id = 0x001
+
+W/ the selector only, it tells what that variant needs:
+
+    > canpayloadof --cmd SET_MOTOR_PARAM --id HALL
+    --cmd SET_MOTOR_PARAM needs: --id HALL --offset int [deg] [--swapmode none|bc (default none)]
+    frame options: [--motor 0|1 (default 0)] [--from 0..15 (default 0)] [--to 0..15 (default 1)]
+    note: the values of each --id come from embot::prot::can::motor::motorparam::fields()
+    example: canpayloadof --cmd SET_MOTOR_PARAM --id HALL --offset -30 --swapmode bc
+       gives: [01 02 E2 FF 01 00 00 00] w/ id = 0x001
+
+A value which does not belong to the chosen variant is an error, and so is a missing value:
+
+    > canpayloadof --cmd SET_MOTOR_PARAM --id HALL --kbemf 3
+    error: --kbemf is not a value of SET_MOTOR_PARAM --id HALL: it is of --id BEMF
+
+    --cmd SET_MOTOR_PARAM needs: --id HALL --offset int [deg] [--swapmode none|bc (default none)]
+    frame options: [--motor 0|1 (default 0)] [--from 0..15 (default 0)] [--to 0..15 (default 1)]
+    note: the values of each --id come from embot::prot::can::motor::motorparam::fields()
+    example: canpayloadof --cmd SET_MOTOR_PARAM --id HALL --offset -30 --swapmode bc
+       gives: [01 02 E2 FF 01 00 00 00] w/ id = 0x001
+
+W/ the values, it prints the frame and the effective values:
 
     > canpayloadof --cmd SET_CURRENT_PID --kp 7.0 --ki 1.0 --kd 2.0
     SET_CURRENT_PID: payload = [65 00 70 00 10 00 20 0C]
       corresponding to kp = 7 V/A, ki = 1 V/(A s), kd = 2 V s/A   (ks = 12), motor 0
       frame: id = 0x001 (class pollingMotorControl, from 0 to 1), size = 8
-      Info::to_string() on the receiver: set<CURRENT_PID = {CURR (kp, ki, kd, ks) = (28672, 4096, 8192, 12)}, MotIndex::one>
+      Info::to_string() on the receiver: set<CURRENT_PID = {CURR (kp, ki, kd, ks) = (28672, 4096, 8192, 12) -> (kp, ki, kd) = (7 V/A, 1 V/(A s), 2 V s/A)}, MotIndex::one>
 
 The periodic messages need `--cls periodicMotorControl`:
 
@@ -269,7 +319,7 @@ The periodic messages need `--cls periodicMotorControl`:
     TARGETS: payload = [10 00 FF FF 00 00 00 00]
       corresponding to from 0: board 1 = 87.89062 deg/s, board 2 = -5.493164 deg/s, board 3 = 0 deg/s, board 4 = 0 deg/s
       frame: id = 0x10F (class periodicMotorControl, from 0, broadcast), size = 8
-      Info::to_string() on the receiver: sig<TARGETS = (16, -1, 0, 0)>
+      Info::to_string() on the receiver: sig<TARGETS = (canaddress = 0, targets = (16, -1, 0, 0))>
 
 It decodes a frame. Without `--id` the frame is of class polling; w/ `--id` the class (and, for periodic, the CMD) comes from the ID:
 
@@ -283,14 +333,16 @@ It decodes a frame. Without `--id` the frame is of class polling; w/ `--id` the 
     FOC: payload = [DC 05 F0 FF C0 57 00 00]
       corresponding to from 3: current = 1.5 A, velocity = -87.89062 deg/s, position = 123.3984 deg
       frame: id = 0x130 (class periodicMotorControl, from 3, broadcast), size = 8
-      Info::to_string() on the receiver: sig<FOC = (current [mA] = 1500, velocity [icubdeg/ms] = -16, position [icubdeg] = 22464)>
+      Info::to_string() on the receiver: sig<FOC = (canaddress = 3, current [mA] = 1500, velocity [icubdeg/ms] = -16, position [icubdeg] = 22464)>
 
 For `TARGETS` the type cannot be deduced from the frame: give it w/ `--type`, otherwise the values are shown raw.
 
 Other notes:
 
+- `--help` w/ `--cmd` prints the help also when values are given; `--list` lists the messages;
 - `--msg` is an alias of `--cmd`, `EMSTO2FOC_DESIRED_CURRENT` is an alias of `TARGETS`; `--cls` is `pollingMotorControl` if omitted;
-- the names (`--mode`, `--type`, `--param`, `--id`) are case insensitive;
+- the names (`--mode`, `--type`, `--param`, `--id`, `--swapmode`) are case insensitive;
+- the names of control modes, PID types and params, IDs and boards come from the converters of embot, so they follow the code;
 - the flags of `SET_MOTOR_CONFIG` are given as a list (`--flags encoder,index`), as a number (`--flags 0x09`) or as `none`;
 - it warns when a value is saturated or wraps around, when a gain becomes 0 because of the common `KS`,
   when a float16 loses resolution and when `--poles` is odd.
@@ -300,27 +352,50 @@ Other notes:
 Every message is an `Entry` of `registry()` in `canpayloadof.cpp`:
 
 - the class, the name and the CMD,
-- the list of its parameters w/ name, type, unit and default (`nullptr` = mandatory, `"-"` = needed only in some cases),
-- a former, which reads the parameters, fills `MSG::Info` and calls `MSG::Sender::form()` (`nullptr` for decode only),
+- a `Spec`: the values used always (`Param` w/ name, type, unit, mandatory or default, example value) and, if the values
+  depend on a selector, the name of the selector and its variants (`Variant`: the values of the selector and their `Param`),
+- a former, which reads the values, fills `MSG::Info` and calls `MSG::Sender::form()`,
 - a describer, which parses the frame and gives the effective values and the `to_string()`,
 - a note shown w/ the help of the message.
 
 The templates `formPID<MSG, PIDtype>`, `describePID<MSG>`, `formGETmotor<MSG>` and `describeGET<MSG, REQSIZE, REQ, REP>`
-make most messages a single `Entry`.
+make most messages a single `Entry`. For a new ID of `SET_MOTOR_PARAM` or `SET` nothing is needed in the tool: it is enough
+to add its `vXXX` w/ its table of fields in embot (section 8).
 
 
-## 8. The change to `to_string()`
+## 8. The tables of fields in embot
+
+The 6 bytes of DATA of `SET_MOTOR_PARAM` / `GET_MOTOR_PARAM` and of `SET` / `GET` depend on the ID. In `embot_prot_can_motor.h`
+every `vXXX` (`motorparam::vGENERIC`, `vBEMF`, `vHALL`, `vELECTR_VMAX`, `generic::vGENERIC`, `vTargetPOS`) has a `constexpr` table
+of its fields, and the functions `motorparam::fields(ID)` and `generic::fields(ID)` give the table of an ID:
+
+    struct vHALL
+    {
+        ...
+        static constexpr std::array<basic::Field, 2> fields {{
+            basic::Field {"offset", "deg", basic::FieldType::i16, 0, 2, ""},
+            basic::Field {"swapmode", "", basic::FieldType::u8, 2, 1, "none|bc"}
+        }};
+    };  static_assert(sizeof(vHALL) == 8, "size must be 8");
+        static_assert((offsetof(vHALL, offset) == 0) && (offsetof(vHALL, swapmode) == 2), "fields of vHALL");
+
+- a `basic::Field` has the name of the member, its unit (`""` none, `"?"` not documented), its type (`f32`, `f16`, `i16`, `u8`, `bytes`),
+  its offset and size inside the 6 bytes and, for an enum, the names of its values (`"none|bc"`);
+- the tables are `constexpr`, so there is no dynamic initialisation at startup on the boards;
+- the `static_assert()` on `offsetof()` stops the build if a struct changes and its table is not updated.
+
+`canpayloadof` builds its help, reads the values, forms the 6 bytes and decodes them only from these tables. Hence the tool
+needs the version of `embot_prot_can_motor.h` w/ the tables: w/ an older one CMake does not build it and says so
+(`roundtrip`, `compat` and `tostrings` are built anyway).
+
+
+### 8.1 The change to `to_string()`
 
 To print the effective values on the board as well, the modified `embot_prot_can_motor.h` has:
 
 - `PID::unit(PIDtype, Gain)`: the unit of each gain,
 - `PID::to_string()`: it prints the `int16_t` values and also the effective floats w/ their units,
 - `CurrentLimits::to_string()`: it prints the currents in [mA] and also in [A].
-
-`canpayloadof` does not depend on this change: it builds also against robotology devel as it is. In that case its line
-`Info::to_string() on the receiver` is exactly what a board running devel prints (only the `int16_t` values), e.g.:
-
-    set<CURRENT_PID = {CURR (kp, ki, kd, ks) = (38, 6, 0, 5)}, MotIndex::one>
 
 Note: `to_string()` uses `snprintf()` w/ `%g`, so on the target the C library must support the formatting of floats
 (it does w/ the standard library of Arm Compiler 6; with microlib or newlib-nano it may need to be enabled).
