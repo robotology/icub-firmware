@@ -205,23 +205,31 @@ class Plot:
 
         def Y(v):
             return y1 - (y1 - y0) * (v - lo) / (hi - lo)
+        step = (hi - lo) / 4
+        dec = max(0, min(6, 1 - math.floor(math.log10(step)))) if step > 0 else 0     # enough digits to tell the ticks apart
         for k in range(5):
-            v = lo + (hi - lo) * k / 4
+            v = lo + step * k
             y = Y(v)
             cv.create_line(x0, y, x1, y, fill="#e6e6e6")
-            cv.create_text(x0 - 4, y, text=f"{v:.3g}", anchor="e", fill="#555", font=("Segoe UI", 7))
+            cv.create_text(x0 - 4, y, text=f"{v:.{dec}f}", anchor="e", fill="#555", font=("Segoe UI", 7))
         if lo < 0.0 < hi:
             cv.create_line(x0, Y(0.0), x1, Y(0.0), fill="#bbbbbb")
         for k in range(0, int(self.seconds) + 1, 2):
             x = X(now - k)
             cv.create_line(x, y1, x, y1 + 3, fill="#999")
             cv.create_text(x, y1 + 10, text=f"-{k} s" if k else "now", fill="#555", font=("Segoe UI", 7))
-        if self.label:
-            cv.create_text(x0 + 4, y0 + 6, text=self.label, anchor="w", fill=self.series[0][1], font=("Segoe UI", 8, "bold"))
-        if len(samples) < 2:
-            return
-        step = max(1, len(samples) // max(1, int(x1 - x0)))      # at most one point per pixel
-        pts = samples[::step]
+        if len(samples) >= 2:
+            self._traces(samples, X, Y, lo, hi, x1 - x0)
+        if self.label:                              # over the traces, on a white box: always readable
+            t = cv.create_text(x0 + 6, y0 + 7, text=self.label, anchor="w", fill=self.series[0][1], font=("Segoe UI", 8, "bold"))
+            bx = cv.bbox(t)
+            r = cv.create_rectangle(bx[0] - 3, bx[1] - 1, bx[2] + 3, bx[3] + 1, fill="white", outline="#e6e6e6")
+            cv.tag_lower(r, t)
+
+    def _traces(self, samples, X, Y, lo, hi, width):
+        cv = self.cv
+        every = max(1, len(samples) // max(1, int(width)))       # at most one point per pixel
+        pts = samples[::every]
         for i, (_, color) in enumerate(self.series, start=1):
             coords = []
             for s in pts:
