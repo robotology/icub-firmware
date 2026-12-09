@@ -536,7 +536,7 @@ const eOcanprot_functions_t s_eo_canprot_functions_pollingMotorControl[] =
         EO_INIT(.parser) NULL
     },
     {   // 107      ICUBCANPROTO_POL_MC_CMD__SET_VELOCITY_PIDLIMITS 
-        EO_INIT(.former) eocanprotMCpolling_former_POL_MC_CMD__SET_VELOCITY_PID,
+        EO_INIT(.former) eocanprotMCpolling_former_POL_MC_CMD__SET_VELOCITY_PIDLIMITS,
         EO_INIT(.parser) NULL
     },
     {   // 108      ICUBCANPROTO_POL_MC_CMD__GET_VELOCITY_PIDLIMITS
