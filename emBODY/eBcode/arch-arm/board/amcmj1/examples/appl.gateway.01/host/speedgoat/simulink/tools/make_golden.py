@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 make_golden.py - writes tests/golden.txt: the bytes of the frames as the Python tools of host/shared make them
-(amc_gtw.py, sgctl.py, tethercodec.py). test_golden.m checks that the MATLAB functions of the Speedgoat make the same bytes.
+(amc_gtw.py, sgctl.py, ropcodec.py). test_golden.m checks that the MATLAB functions of the Speedgoat make the same bytes.
 
     py tools/make_golden.py                                     (from the folder simulink)
     py tools/make_golden.py --state-cpp state_cpp.txt           the state frame made by the firmware on a PC:

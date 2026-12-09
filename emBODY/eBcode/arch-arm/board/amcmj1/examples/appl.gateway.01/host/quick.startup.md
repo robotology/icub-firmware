@@ -31,14 +31,40 @@ As above, but instead of steps 5 and 6:
 
 The daemon runs the modes w/ `impl = "matlab"` only, one command frame every 10 ms (`--period-ms`).
 
-## Diagnostics of amc.gtw (WSL2, any time)
+## The CubeMars on the bench, w/out the Speedgoat
+
+Steps 1 and 2 above (w/out the real CubeMars), power the board, then:
 
 ```
-tether.py rpc      # variables and operations of the board
-tether.py str      # stream of variables
+py emul\cubemars\cubemars_panel.py --backend tether --board 10.0.1.99
 ```
 
-See `tether/README.md`.
+ENABLE, then a setpoint in the Servo or MIT tab and Send, STOP. Only the rpc of TETHER (6666): no Speedgoat, no daemon, no
+streamer at the same time (the board refuses the setpoints of the panel while command frames arrive). As a CAN master, w/out
+the board: `--backend can --interface vector --channel 0 --app-name none` (see `emul\cubemars\README.md`).
+
+## The PX3Q on the bench, w/out the Speedgoat
+
+Step 3 above (w/out the real PX3Q), power the board, then:
+
+```
+py emul\paxini\px3q_panel.py --backend tether --board 10.0.1.99
+```
+
+ENABLE: the three torques and the plot of the last 10 s, DISABLE. As a CAN master w/out the board: `--backend can --interface
+vector --channel 0 --app-name none`; only to watch the bus while the board drives the sensor: add `--listen`
+(see `emul\paxini\README.md`).
+
+## Diagnostics of amc.gtw (any time)
+
+W/ the venv of the host tools active (installed once: `embot/svc/host/quick.startup.md`), from `tether\`:
+
+```
+embot-tether rpc --ip 10.0.1.99      # variables and operations of the board -> http://localhost:8080
+embot-tether str --ip 10.0.1.99      # stream of variables (another window)   -> http://localhost:8081
+```
+
+The same in Ubuntu (WSL2), from `tether/`, w/ `--no-open`. See `tether/README.md`.
 
 ## Addresses and ports
 

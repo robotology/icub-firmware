@@ -17,12 +17,12 @@
 // other dependencies
 #include "amcmj1_gateway.h"
 #include "amcmj1_dummy.h"
-#include "embot_app_eth_theTETHERservice.h"
-#include "embot_app_theLEDmanager.h"
+#include "embot_svc_theTETHERservice.h"
+#include "embot_svc_theLEDmanager.h"
 #include "embot_hw_led.h"
 #include <cstdint>
 
-namespace tether = embot::app::eth::tether;
+namespace tether = embot::svc::tether;
 
 
 // ---- the shared variables of amcmj1. only ID, access and name are written by hand: size, type and fields
@@ -42,6 +42,7 @@ namespace tether = embot::app::eth::tether;
 //      - four of the macromotor (amcmj1_motdriver.h): MOTORpids, MOTORsetup, MOTORtarget, MOTORstatus. all RO: copies of what the
 //        Speedgoat gave on its sockets, written by the gateway thread
 //      - one of the position sensor (amcmj1_posdriver.h): POSstate, RO
+//      - the MIT of the bench (CUBEmit), RO: written by OPcubeMIT
 
 namespace amcmj1::vars {
 
@@ -73,17 +74,18 @@ namespace amcmj1::vars {
         pos::POSstate posstate {};
         gateway::GWstats gwstats {};
         gateway::GWload gwload {};
+        cube::CUBEmit cubebench {};
 
     } // namespace
 
     // called when the variable timeoflife is accessed in reading through theTETHERservice::sharedvariables() via vTimeoflife
-    void refreshtimeoflife(tether::ID, void *memory, uint8_t size)
+    void refreshtimeoflife(tether::ID, void *memory, uint16_t size)
     {
         *static_cast<uint64_t *>(memory) = static_cast<uint64_t>(embot::core::now());
     }
 
     // same as above but for a struct: it fills all the members that must be fresh
-    void refreshdummyCLOCK(tether::ID, void *memory, uint8_t size)
+    void refreshdummyCLOCK(tether::ID, void *memory, uint16_t size)
     {
         dummy::DummyCLOCK *c {static_cast<dummy::DummyCLOCK *>(memory)};
         const embot::core::Time now {embot::core::now()};
@@ -217,6 +219,13 @@ namespace amcmj1::vars {
                   (gateway::ids::posSTATE == vPosState.id),
                   "amcmj1_gwlink.h: the IDs of the variables are not the ones of dictionary.amcmj1.h");
 
+    // the argument of OPcubeMIT: the same of the variable IDcubeBENCH, w/out seq (the operation increments it)
+    constexpr tether::Field mitcmdfields[]
+    {
+        TETHER_FIELD(cube::MitCmd, kp), TETHER_FIELD(cube::MitCmd, kd), TETHER_FIELD(cube::MitCmd, pos),
+        TETHER_FIELD(cube::MitCmd, vel), TETHER_FIELD(cube::MitCmd, torque)
+    };
+
     // the argument of OPcubeSERVO: the same of the variable, w/out seq (the operation increments it)
     constexpr tether::Field servocmdfields[]
     {
@@ -250,7 +259,7 @@ namespace amcmj1::vars {
                     a number        variable(0x07, object, ...)
                                     no handle: fine for a variable that only the host uses.
 
- - object         a global (static storage): its address must be a constant. at most 36 bytes. the table only points
+ - object         a global (static storage): its address must be a constant. at most 512 bytes. the table only points
                   to it. the type of the object decides the form above:
                     a scalar         bool, int8_t ... int64_t, uint8_t ... uint64_t, float, double, an enum
                     an array         of any scalar, e.g. float[3]: it is a scalar form, no fields are needed
@@ -267,7 +276,7 @@ namespace amcmj1::vars {
                   correctly and the host shows the value as {member=.., member=..}. a member must be a scalar or an array
                   of scalars (no nested struct).
 
- - onread         optional. a function void f(tether::ID, void *memory, uint8_t size) that TETHER calls just before reading
+ - onread         optional. a function void f(tether::ID, void *memory, uint16_t size) that TETHER calls just before reading
                   the variable for an ask or for a frame of the stream: it refreshes the object, which is then copied.
                   use it for a value that is computed when it is read: no thread has to update it. it runs in the thread
                   that reads (rpc or stream): keep it short. it works for every form, a scalar, an array or a struct.
@@ -309,8 +318,8 @@ namespace amcmj1::vars {
         tether::variable(vDummyMODE,   dummyMODE,    tether::Access::RW, "IDdummyMODE"),
         // dummyCLOCK is a struct w/ an onread: it is refreshed when read
         tether::variable(vDummyCLOCK,  dummyCLOCK,   tether::Access::RO, "IDdummyCLOCK",  dummyCLOCKfields, refreshdummyCLOCK),
-        // the CubeMars. vCubeMIT is RO: the MIT comes only from the command packets of the Speedgoat (amcmj1_gwlink.h), the variable
-        // holds the last one accepted
+        // the CubeMars. vCubeMIT is RO: the MIT comes from the command packets of the Speedgoat (amcmj1_gwlink.h) or from OPcubeMIT
+        // (the bench), the variable holds the last one that became active
         tether::variable(vCubeCfg,     cubecfg,      tether::Access::RO, "IDcubeCFG",     cubecfgfields),
         tether::variable(vCubeStatus,  cubestatus,   tether::Access::RO, "IDcubeSTATUS",  cubestatusfields),
         tether::variable(vCubeState,   cubestate,    tether::Access::RO, "IDcubeSTATE",   cubestatefields),
@@ -329,6 +338,8 @@ namespace amcmj1::vars {
         tether::variable(vMotorStatus, motorstatus,  tether::Access::RO, "IDmotorSTATUS", motorstatusfields),
         // the position sensor of the joint (amcmj1_posdriver.h)
         tether::variable(vPosState,    posstate,     tether::Access::RO, "IDposSTATE",    posstatefields),
+        // the MIT of the bench: written by OPcubeMIT, which increments seq. the gateway thread sends it again every cfg.repeatms
+        tether::variable(vCubeBench,   cubebench,    tether::Access::RO, "IDcubeBENCH",   cubemitfields),
     };
 
 } // namespace amcmj1::vars
@@ -371,7 +382,7 @@ namespace amcmj1::ops {
     bool manageLED(const LEDcommand &cmd, tether::Result &result)
     { 
         // we dont use shared data
-        embot::app::theLEDmanager &leds {embot::app::theLEDmanager::getInstance()};
+        embot::svc::theLEDmanager &leds {embot::svc::theLEDmanager::getInstance()};
         if(false == leds.initialised(cmd.led))
         {
             return result.fail("this led is not available");        // -> nak, nothing done
@@ -382,7 +393,7 @@ namespace amcmj1::ops {
     }
 
     // neeeded to access shared data.
-    embot::app::eth::SharedVariables &shared() { return embot::app::eth::theTETHERservice::getInstance().sharedvariables(); }
+    embot::svc::tether::SharedVariables &shared() { return embot::svc::theTETHERservice::getInstance().sharedvariables(); }
 
     // it posts the event to the gateway thread. false (-> nak) if the gateway thread is not running
     bool signalctrl(embot::os::Event evt, tether::Result &result)
@@ -478,6 +489,15 @@ namespace amcmj1::ops {
 
     bool cubeSTOP(tether::Result &result) { return signalctrl(gateway::evtCUBEstop, result); }
 
+    // the operations of the bench (OPcubeSERVO, OPcubeMIT) are refused while the commands socket is in use: the MIT of the
+    // Speedgoat and the setpoints of the bench never mix. in use = a command frame in the last cfg.watchdogms
+    bool commandsinuse()
+    {
+        cube::CUBEcfg cfg {};
+        shared().read(vars::vCubeCfg, cfg);
+        return gateway::commandsrecent(embot::core::now(), cfg.watchdogms);
+    }
+
     // a servo packet: it becomes the setpoint that the gateway thread sends again, until the watchdog expires or OPcubeSTOP.
     // to keep the motor moving, run it again before cfg.watchdogms. IDcubeSERVO shows it. a: see cube::Servo
     // run[+ack]<OPcubeSERVO, {packet=3, a=2000, b=0, c=0}>      3: velocity in ERPM
@@ -493,10 +513,50 @@ namespace amcmj1::ops {
         {
             return result.fail("cube not running");
         }
+        if(true == commandsinuse())
+        {
+            return result.fail("commands socket in use (Speedgoat)");
+        }
         shared().update(vars::vCubeServo, [&cmd](cube::CUBEservo &s)
         {
             s.packet = cmd.packet; s.a = cmd.a; s.b = cmd.b; s.c = cmd.c;
             s.seq++;
+        }, tether::Origin::local);
+        return true;
+    }
+
+    // the MIT of the bench: as OPcubeSERVO, it becomes the setpoint that the gateway thread sends again every cfg.repeatms, until
+    // the watchdog expires or OPcubeSTOP. to keep the motor moving, run it again before cfg.watchdogms. IDcubeBENCH shows it,
+    // IDcubeMIT too once it is active. the values are in the units of the protocol (rad, rad/s, N*m) and must be within the
+    // limits of the gateway (IDcubeLIMITS): out of them the operation is refused, nothing is clamped
+    // run[+ack]<OPcubeMIT, {kp=0, kd=2, pos=0, vel=6.283, torque=0}>      a velocity of 1 turn/s
+    bool cubeMIT(const cube::MitCmd &cmd, tether::Result &result)
+    {
+        if(false == cube::valid(cmd))
+        {
+            return result.fail("MIT out of the motor ranges, or NaN");
+        }
+        gateway::GWlimits l {};
+        shared().read(vars::vCubeLimits, l);
+        if((cmd.kp > l.kp) || (cmd.kd > l.kd) || (cmd.pos < -l.pos) || (cmd.pos > l.pos) || (cmd.vel < -l.vel) || (cmd.vel > l.vel) ||
+           (cmd.torque < -l.torque) || (cmd.torque > l.torque))
+        {
+            return result.fail("MIT beyond IDcubeLIMITS");
+        }
+        cube::CUBEstatus st {};
+        shared().read(vars::vCubeStatus, st);
+        if(cube::State::running != st.state)
+        {
+            return result.fail("cube not running");
+        }
+        if(true == commandsinuse())
+        {
+            return result.fail("commands socket in use (Speedgoat)");
+        }
+        shared().update(vars::vCubeBench, [&cmd](cube::CUBEmit &m)
+        {
+            m.kp = cmd.kp; m.kd = cmd.kd; m.pos = cmd.pos; m.vel = cmd.vel; m.torque = cmd.torque;
+            m.seq++;
         }, tether::Origin::local);
         return true;
     }
@@ -677,7 +737,7 @@ namespace amcmj1::ops {
                                     (so padding is described correctly):
                                       operation<manageLED>(0xC0, "OPmanageLED", ledcommandfields)
                                     the struct must be standard layout, trivially copyable and default
-                                    constructible (so it needs a default constructor), at most 36 bytes.
+                                    constructible (so it needs a default constructor), at most 512 bytes.
                 the argument must be described: if <function> has an argument and the description is missing (or the
                 other way around) it does not compile.
 
@@ -730,6 +790,7 @@ namespace amcmj1::ops {
    OPcubeLIMITS   argument: struct gateway::GWlimits {kp, kd, pos, vel, torque} -> fields vars::gwlimitsfields (the same of IDcubeLIMITS)
    OPpaxENABLE    no argument
    OPpaxDISABLE   no argument
+   OPcubeMIT      argument: struct cube::MitCmd {kp, kd, pos, vel, torque} -> fields vars::mitcmdfields
    
 #endif
 
@@ -757,6 +818,8 @@ namespace amcmj1::ops {
         tether::operation<cubeLIMITS>(0xD3, "OPcubeLIMITS", vars::gwlimitsfields),
         tether::operation<paxENABLE>(0xD4, "OPpaxENABLE"),
         tether::operation<paxDISABLE>(0xD5, "OPpaxDISABLE"),
+        // 0xD6 ... 0xD9 are served only on the rpc socket of the gateway (5002): see dictionary.amcmj1.h
+        tether::operation<cubeMIT>(0xDA, "OPcubeMIT", vars::mitcmdfields),
     };
 
 } // namespace amcmj1::ops

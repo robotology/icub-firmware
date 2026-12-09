@@ -20,7 +20,9 @@ namespace {
     constexpr float deg2rad {pi / 180.0f};
     constexpr embot::core::relTime slack {2 * embot::core::time1millisec};     // the tick of the gateway thread has jitter
 
-    enum class Active : uint8_t { none, mit, servo };
+    // what tick() sends again: nothing, the MIT of the command packets (not repeated: the packets are the clock), a servo
+    // setpoint or a MIT of the bench (both repeated every cfg.repeatms)
+    enum class Active : uint8_t { none, mit, servo, mitbench };
 
     bool opened {false};
     State cubestate {State::off};
@@ -31,6 +33,8 @@ namespace {
     amcmj1::cube::CUBEservo servo {};
     bool servosynced {false};                   // false after start(): the first seq seen is only memorised
     std::uint32_t servoseq {0};
+    bool mitsynced {false};                     // the same for the MIT of the bench
+    std::uint32_t mitseq {0};
     std::uint32_t discard {0};                  // MIT setpoints to drop: 1 after start()
     embot::core::Time lastarrival {0};          // when the active setpoint arrived: the watchdog
     embot::core::Time lastsent {0};
@@ -185,6 +189,7 @@ namespace amcmj1::cubedriver {
         active = Active::none;
         discard = 1;                            // the first MIT may be older than the enable
         servosynced = false;                    // the servo setpoint already in the variable is not for us
+        mitsynced = false;                      // nor the MIT of the bench
         cubestate = State::running;
         return true;
     }
@@ -288,6 +293,34 @@ namespace amcmj1::cubedriver {
         servosynced = true;
     }
 
+    bool updatemit(const amcmj1::cube::CUBEmit &bench, embot::core::Time now)
+    {
+        if(State::running != cubestate)
+        {
+            return false;
+        }
+        bool taken {false};
+        if((true == mitsynced) && (bench.seq != mitseq))
+        {
+            if(true == amcmj1::cube::valid(bench))  // OPcubeMIT has already checked it against the limits of the gateway
+            {
+                mit = bench;
+                active = Active::mitbench;
+                lastarrival = now;
+                due = true;                         // sent by tick(), which follows
+                counters.bench++;
+                taken = true;
+            }
+            else
+            {
+                counters.txerrors++;
+            }
+        }
+        mitseq = bench.seq;
+        mitsynced = true;
+        return taken;
+    }
+
     void tick(embot::core::Time now)
     {
         if((State::running != cubestate) || (Active::none == active))
@@ -301,14 +334,14 @@ namespace amcmj1::cubedriver {
             counters.watchdogs++;
             return;
         }
-        if(Active::servo != active)
+        if(Active::mit == active)
         {
-            return;                             // a MIT is sent when its packet arrives
+            return;                             // a MIT of the command packets is sent when its packet arrives
         }
         const embot::core::Time period {static_cast<embot::core::Time>(config.repeatms) * embot::core::time1millisec};
         if((true == due) || ((now - lastsent) + slack >= period))
         {
-            const bool ok {sendServo()};
+            const bool ok {(Active::servo == active) ? sendServo() : sendMIT()};
             lastsent = now;
             due = false;
             if(false == ok) { cubestate = State::error; active = Active::none; }

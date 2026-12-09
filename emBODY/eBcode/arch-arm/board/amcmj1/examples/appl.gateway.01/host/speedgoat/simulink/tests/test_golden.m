@@ -1,6 +1,6 @@
 function test_golden()
 %TEST_GOLDEN the frames built and decoded in MATLAB must be the bytes of golden.txt, which the Python tools of host/shared
-%   (sgctl.py, amc_gtw.py, tethercodec.py) produce w/ tools/make_golden.py; state_cpp comes from the C++ of amc.gtw
+%   (sgctl.py, amc_gtw.py, ropcodec.py) produce w/ tools/make_golden.py; state_cpp comes from the C++ of amc.gtw
 %   (appl.gateway.01/test/host). run it from the folder simulink:  sgact_setup; test_golden
 %   it runs w/out Simulink (also in Octave)
 
