@@ -623,7 +623,11 @@ BOOL JointSet_set_control_mode(JointSet* o, eOmc_controlmode_command_t control_m
             
             for (int k=0; k<N; ++k)
             {   
-                Motor_force_idle(o->motor+o->motors_of_set[k]);
+                Motor* motor = o->motor + o->motors_of_set[k];
+                Motor_set_Iqq_ref(motor, 0);
+                Motor_set_pwm_ref(motor, 0);
+                Motor_set_vel_ref(motor, 0);
+                Motor_force_idle(motor);
                 
                 Joint_set_control_mode(o->joint+o->joints_of_set[k], eomc_controlmode_cmd_force_idle);
             }
