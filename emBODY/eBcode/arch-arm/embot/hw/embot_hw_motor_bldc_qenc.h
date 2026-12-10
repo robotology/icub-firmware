@@ -28,11 +28,18 @@ namespace embot::hw::motor::bldc::qenc {
     
     struct Mode
     {
-        uint16_t resolution {0};            // the pulses per revolution (PPR) value found in datasheet, typically 1024
+        int16_t resolution {0};             // signed pulses per revolution(PPR): magnitude from datasheet, negative reverses logical direction
         embot::core::Callback onindex {};   // executed at index detection
         
         constexpr Mode() = default;
         constexpr Mode(int16_t res, const embot::core::Callback &oni) : resolution(res), onindex(oni) {}
+        constexpr uint32_t pulsesperrevolution() const
+        {
+            // Widen before negation so that -32768 becomes +32768 safely.
+            const int32_t r = resolution;
+            return static_cast<uint32_t>((r < 0) ? -r : r);
+        }
+        constexpr int8_t direction() const { return (resolution < 0) ? -1 : 1; }
         constexpr bool isvalid() const { 
             bool notok = (0 == resolution);
             return !notok;

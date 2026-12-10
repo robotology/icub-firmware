@@ -338,11 +338,10 @@ namespace embot::hw::motor::bldc::bsp::impl {
         else if(true == qencOK)
         {
             // init 
-            embot::hw::motor::bldc::qenc::init(m, {});
-            // and start
+            const bool initted = embot::hw::motor::bldc::qenc::init(m, {});
+            // and start, preserving any failure from the encoder driver
             embot::hw::motor::bldc::qenc::Mode mode {cfg.enc_resolution, {}};
-            embot::hw::motor::bldc::qenc::start(m, mode);
-            r = true;
+            r = initted && embot::hw::motor::bldc::qenc::start(m, mode);
         }
         else if(true == hallOK)
         {

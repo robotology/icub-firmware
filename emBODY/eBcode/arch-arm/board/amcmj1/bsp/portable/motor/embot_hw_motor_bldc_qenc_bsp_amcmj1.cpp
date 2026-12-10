@@ -452,6 +452,7 @@ namespace embot::hw::motor::bldc::qenc::bsp::impl {
         uint8_t ticksperpulse {4};              // x2 or x4 decoding 
         uint32_t ticksperrevolution {1};         
         float ticks2degreesfactor {1.0f};       // scaling factor to avoid runtime divisions
+        int8_t direction {1};                  // logical direction relative to the raw timer
 
         volatile int64_t overflowcount {0};
         
@@ -465,12 +466,14 @@ namespace embot::hw::motor::bldc::qenc::bsp::impl {
             ticksperpulse = 4;
             ticksperrevolution = 0;
             ticks2degreesfactor = 1.0f;
+            direction = 1;
             overflowcount = 0;
         }
         
-        void load(uint32_t ppr, const embot::core::Callback &onic, uint8_t div)
+        void load(uint32_t ppr, const embot::core::Callback &onic, uint8_t div, int8_t dir)
         {
             pulsesperrevolution = ppr;
+            direction = dir;
             onindexcrossing = onic;
             ticksperpulse = div;
             ticksperrevolution = pulsesperrevolution*ticksperpulse;
@@ -600,13 +603,14 @@ namespace embot::hw::motor::bldc::qenc::bsp::impl {
         HAL_TIM_IC_Stop(&htim1, ENC_INDEX_TRAILING_EDGE);
         HAL_TIM_Encoder_Stop(&htim1, TIM_CHANNEL_ALL);
         
-        if(mo.resolution > maxPPM)
+        const uint32_t ppr = mo.pulsesperrevolution();
+        if((0 == ppr) || (ppr > maxPPM))
         {
             return false;
         }
-        
+
         _encdata.clear();
-        _encdata.load(mo.resolution, mo.onindex, ticksperpulse(m)); 
+        _encdata.load(ppr, mo.onindex, ticksperpulse(m), mo.direction());
 
         /* Register the callback function used to signal the activation of the Index pulse */
         if (HAL_OK == HAL_TIM_RegisterCallback(&htim1, HAL_TIM_IC_CAPTURE_CB_ID, EncCapture_cb))
@@ -726,7 +730,9 @@ namespace embot::hw::motor::bldc::qenc::bsp::impl {
             HAL_NVIC_EnableIRQ(TIM1_CC_IRQn);
         }
         
-        return v;
+        // Keep timer and index-capture bookkeeping in physical direction.
+        // Convert both current and captured-index positions at the API boundary.
+        return static_cast<int64_t>(_encdata.direction) * v;
     }
 
     int64_t pulses(embot::hw::MOTOR m) 
@@ -737,7 +743,7 @@ namespace embot::hw::motor::bldc::qenc::bsp::impl {
     
     int64_t indexcrossings(embot::hw::MOTOR m)
     { 
-        return _encdata.numberofrevolutions;              
+        return static_cast<int64_t>(_encdata.direction) * _encdata.numberofrevolutions;
     }  
     
     float angle(embot::hw::MOTOR m, AngleQE a)
