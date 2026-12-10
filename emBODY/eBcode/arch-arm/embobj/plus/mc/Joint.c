@@ -512,6 +512,12 @@ BOOL Joint_check_faults(Joint* o)
         {
             o->fault_state.bits.velocity_ref_timeout = TRUE;
             o->control_mode = eomc_controlmode_hwFault;
+            #if defined(MC_use_embot_app_mc_Trajectory)  
+                o->traj->stopvel();
+            #endif
+            #if defined(MC_use_Trajectory)                
+                Trajectory_velocity_stop(&o->trajectory);
+            #endif        
         }
     }
     else if (o->control_mode == eomc_controlmode_current)
@@ -811,17 +817,6 @@ CTRL_UNITS Joint_do_pwm_or_current_control(Joint* o)
         }
         case eomc_controlmode_velocity:
         case eomc_controlmode_mixed:
-        {
-            if (WatchDog_check_expired(&o->vel_ref_wdog))
-            {
-#if defined(MC_use_embot_app_mc_Trajectory)  
-                o->traj->stopvel();
-#endif
-#if defined(MC_use_Trajectory)                
-                Trajectory_velocity_stop(&o->trajectory);
-#endif                
-            }
-        }
         case eomc_controlmode_direct:
         case eomc_controlmode_position:
         case eomc_controlmode_calib:
@@ -1013,15 +1008,6 @@ CTRL_UNITS Joint_do_vel_control(Joint* o)
         case eomc_ctrlmval_velocity_pos:
         case eomc_controlmode_velocity: //
         case eomc_controlmode_vel_direct:
-            if (WatchDog_check_expired(&o->vel_ref_wdog))
-            {               
-#if defined(MC_use_embot_app_mc_Trajectory)
-                o->traj->stopvel();
-#endif 
-#if defined(MC_use_Trajectory)                
-                Trajectory_velocity_stop(&o->trajectory);
-#endif                 
-            }
         case eomc_controlmode_direct:
         case eomc_controlmode_position:
         {
