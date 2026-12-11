@@ -50,6 +50,33 @@ namespace amcmj1::mot {
     // the bits of MOTORstate::faults that the gateway looks at (the mask of amc.mot has 32 bits)
     namespace faults {
         constexpr uint32_t externalfault {1u << 7}; // the external fault button is pressed
+        // set by the gateway, not by amc.mot (bit 8 is unused in the fault mask of amc.mot): no state from amc.mot for
+        // mot::stalestate, so the other fields of MOTORstate are old. never set w/ the emulation
+        constexpr uint32_t stalestate {1u << 8};
+
+        // the calibration of the quad encoder of amc.mot (Encoder Offset Search / Encoder Index Homing). bits 9-12 come
+        // from Message_STATUS::quadencoderstate of amc.mot (w/ qencCalibrationSignal true in amc.mot), see
+        // qenctofaults(). bit 13 is set by the gateway
+        constexpr uint32_t notcalibrated {1u << 9};         // the position of the rotor is not valid yet
+        constexpr uint8_t calibrationpos {10};              // bits 10-11: the calibration in progress:
+        constexpr uint32_t calibrationmask {0x3u << 10};    //   0 none, 1 offsetSearch, 2 indexHoming
+        constexpr uint32_t calibrationfailed {1u << 12};    // amc.mot tells that the calibration failed
+        constexpr uint32_t calibrationtimeout {1u << 13};   // set by the gateway: still not calibrated after mot::qenctimeout
+        // set by the gateway: the macromotor cannot take a control mode other than idle yet, see motdriver::Readiness.
+        // the host waits for it to go to 0 (w/ configured == configuredALL) before it asks a control mode
+        constexpr uint32_t notready {1u << 14};
+    }
+
+    // from Message_STATUS::quadencoderstate of amc.mot, w/ the layout of embot::prot::can::motor::board::mbd::QEstate
+    // (bit 4 not_calibrated, bits 5-6 calibration, bit 7 calibration_failed), to the bits of MOTORstate::faults.
+    // onamcmot() must OR it into the faults of the state when the ICC is wired
+    constexpr uint32_t qenctofaults(uint8_t quadencoderstate)
+    {
+        uint32_t f {0};
+        if(0 != (quadencoderstate & (1u << 4))) { f |= faults::notcalibrated; }
+        f |= (static_cast<uint32_t>((quadencoderstate >> 5) & 0x3u) << faults::calibrationpos);
+        if(0 != (quadencoderstate & (1u << 7))) { f |= faults::calibrationfailed; }
+        return f;
     }
 
     // the argument of OPmotorPIDS and the variable IDmotorPIDS (the last ones given to amc.mot)
@@ -136,6 +163,22 @@ namespace amcmj1::mot {
     // no setpoint for so long while the control mode is not idle -> idle
     constexpr embot::core::relTime watchdog {100 * embot::core::time1millisec};
 
+    // amc.mot sends its state (FOC and STATUS) only in the ticks where a target arrives (see the supervisor of the
+    // model). so, once the pids and the setup are given, the gateway sends a target to amc.mot at least every keepalive,
+    // also in idle: else the state would stop when no setpoint arrives (idle, or a Speedgoat slower than 1 ms)
+    constexpr embot::core::relTime keepalive {1 * embot::core::time1millisec};
+
+    // no state from amc.mot for so long -> faults::stalestate in MOTORstate::faults
+    constexpr embot::core::relTime stalestate {20 * embot::core::time1millisec};
+
+    // after a setup w/ flags::hasQE amc.mot calibrates the quad encoder (up to about 36 s; the model will have its own
+    // timeout of 60 s). still not calibrated after so long -> faults::calibrationtimeout in MOTORstate::faults
+    constexpr embot::core::relTime qenctimeout {70 * embot::core::time1second};
+
+    // a state that arrives so soon after that setup may have been made by amc.mot before the setup: it does not tell
+    // calibrated unless amc.mot has already shown the calibration (amc.mot tells it from the motor config on)
+    constexpr embot::core::relTime qencsettle {10 * embot::core::time1millisec};
+
     // the shared variables and the arguments of the operations are at most 512 bytes (a ROP carries 512 bytes of data)
     static_assert(sizeof(MOTORpids) == 24 && sizeof(MOTORsetup) == 20 && sizeof(MOTORtarget) == 12 && sizeof(MOTORstate) == 28 &&
                   sizeof(MOTORstatus) == 20, "layout of the macromotor structs: the host decodes them");
@@ -146,26 +189,47 @@ namespace amcmj1::mot {
 namespace amcmj1::motdriver {
 
     // the outcome of a request. why() tells it w/ a text for the nak of the rpc
-    enum class Result : uint8_t { ok = 0, notidle = 1, notconfigured = 2, badvalue = 3, fault = 4 };
+    enum class Result : uint8_t { ok = 0, notidle = 1, notconfigured = 2, badvalue = 3, fault = 4, calibrating = 5, calibrationfailed = 6 };
     const char *why(Result r);
 
-    // the pids and the setup: only in idle. they are given to amc.mot at once
+    // can the macromotor take a control mode other than idle?
+    //   unconfigured   the pids or the setup are missing
+    //   calibrating    a setup w/ flags::hasQE was given: amc.mot calibrates the quad encoder (Encoder Offset Search
+    //                  if rotindexoff is -1, else Encoder Index Homing). it ends w/ a state that tells calibrated
+    //   ready          yes (w/out the quad encoder: as soon as the pids and the setup are given)
+    //   failed         amc.mot told that the calibration failed, or it lasted more than mot::qenctimeout. a new setup
+    //                  starts it again
+    // the setup op is acked at once: the host follows the calibration w/ faults::notready (and bits 9-13)
+    enum class Readiness : uint8_t { unconfigured = 0, calibrating = 1, ready = 2, failed = 3 };
+    Readiness readiness();
+    const char *tostring(Readiness r);
+
+    // the pids and the setup: only in idle. they are given to amc.mot at once. the setup is refused also while the
+    // calibration runs
     Result setpids(const amcmj1::mot::MOTORpids &pids);
     Result setsetup(const amcmj1::mot::MOTORsetup &setup);
 
-    // the control mode. idle is always accepted. the others need the pids and the setup, and no external fault
+    // the control mode. idle is always accepted. the others need readiness() == ready, and no external fault
     Result setmode(amcmj1::mot::ControlMode mode, embot::core::Time now);
 
     // a setpoint from a command packet: it goes to amc.mot at once if it is for the active control mode. it feeds the watchdog
     enum class Target : uint8_t { used = 0, idle = 1, wrongmode = 2, rejected = 3 };
     Target target(const amcmj1::mot::MOTORtarget &t, embot::core::Time now);
 
-    // call it at every tick of the gateway thread: the watchdog, and the emulation of amc.mot when the setpoints do not arrive
+    // call it at every tick of the gateway thread: the watchdog, the check of a stale state, and the emulation of amc.mot
+    // when the setpoints do not arrive
     void tick(embot::core::Time now);
+
+    // call it every mot::keepalive (1 ms): once the pids and the setup are given, if no target went to amc.mot for
+    // mot::keepalive it sends one, so that amc.mot keeps sending its state. in idle: value 0. in a control mode: the
+    // last setpoint used, or 0 if none arrived yet. it does not feed the watchdog: that is done only by target()
+    void keepalive(embot::core::Time now);
 
     // the state from amc.mot. the ICC will call it at every message of state (not used w/ the emulation)
     void onamcmot(const amcmj1::mot::MOTORstate &state);
 
+    // the state of amc.mot, w/ faults::stalestate if it is old, faults::calibrationtimeout if the calibration of the
+    // quad encoder lasts too long, faults::notready if readiness() is not ready
     amcmj1::mot::MOTORstate state();
     amcmj1::mot::MOTORpids pids();
     amcmj1::mot::MOTORsetup setup();

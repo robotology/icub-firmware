@@ -25,6 +25,14 @@ namespace {
         bool hastarget {false};             // a setpoint arrived after the last change of control mode
         embot::core::Time lasttarget {0};   // for the watchdog
         embot::core::Time lastmodel {0};    // for the emulation
+        embot::core::Time lastsent {0};     // the last target sent to amc.mot (by target() or keepalive())
+        embot::core::Time laststate {0};    // the last state from amc.mot
+        bool hasstate {false};              // a state from amc.mot arrived at least once
+        bool stale {false};                 // no state from amc.mot for mot::stalestate
+        embot::core::Time qencstart {0};    // when the setup w/ the quad encoder was sent
+        bool qencseen {false};              // since then a state of amc.mot has shown the calibration (requested or running)
+        bool qenctimeout {false};           // the calibration lasted more than mot::qenctimeout (until the next setup)
+        amcmj1::motdriver::Readiness readiness {amcmj1::motdriver::Readiness::unconfigured};
     };
 
     Data data {};
@@ -102,9 +110,25 @@ namespace amcmj1::motdriver {
             case Result::notconfigured: return "macromotor: pids and setup first";
             case Result::badvalue:      return "macromotor: value not valid";
             case Result::fault:         return "macromotor: external fault";
+            case Result::calibrating:   return "macromotor: qenc calibration in progress";
+            case Result::calibrationfailed: return "macromotor: qenc calibration failed, send the setup again";
             default:                    return "macromotor: failed";
         }
     }
+
+    const char *tostring(Readiness r)
+    {
+        switch(r)
+        {
+            case Readiness::unconfigured:   return "unconfigured";
+            case Readiness::calibrating:    return "calibrating";
+            case Readiness::ready:          return "ready";
+            case Readiness::failed:         return "failed";
+            default:                        return "unknown";
+        }
+    }
+
+    Readiness readiness() { return data.readiness; }
 
     Result setpids(const MOTORpids &pids)
     {
@@ -121,6 +145,10 @@ namespace amcmj1::motdriver {
         data.pids = pids;
         data.configured |= configuredPIDS;
         data.state.configured = data.configured;
+        if((Readiness::unconfigured == data.readiness) && (configuredALL == (data.configured & configuredALL)))
+        {
+            data.readiness = Readiness::ready;  // the setup came first, w/out the quad encoder
+        }
         toamcmotpids(pids);
         return Result::ok;
     }
@@ -132,6 +160,11 @@ namespace amcmj1::motdriver {
             data.status.refused++;
             return Result::notidle;
         }
+        if(Readiness::calibrating == data.readiness)
+        {
+            data.status.refused++;
+            return Result::calibrating;     // amc.mot would not restart it: wait for its end
+        }
         if(false == valid(setup))
         {
             data.status.refused++;
@@ -140,6 +173,24 @@ namespace amcmj1::motdriver {
         data.setup = setup;
         data.configured |= configuredSETUP;
         data.state.configured = data.configured;
+        // w/ the quad encoder amc.mot calibrates it (the model looks only at has_quadrature_encoder): the gateway
+        // follows it and refuses the control modes other than idle until it ends well
+        data.qencstart = embot::core::now();
+        data.qencseen = false;
+        data.qenctimeout = false;
+#if AMCMJ1_MOTDRIVER_EMULATED
+        // the emulation has no calibration: the quad encoder is ready at once
+        data.readiness = (configuredALL == (data.configured & configuredALL)) ? Readiness::ready : Readiness::unconfigured;
+#else
+        if(0 != (setup.flags & flags::hasQE))
+        {
+            data.readiness = Readiness::calibrating;
+        }
+        else
+        {
+            data.readiness = (configuredALL == (data.configured & configuredALL)) ? Readiness::ready : Readiness::unconfigured;
+        }
+#endif
         toamcmotsetup(setup);
         return Result::ok;
     }
@@ -153,10 +204,12 @@ namespace amcmj1::motdriver {
         }
         if(ControlMode::idle != mode)
         {
-            if(configuredALL != (data.configured & configuredALL))
+            switch(data.readiness)
             {
-                data.status.refused++;
-                return Result::notconfigured;
+                case Readiness::ready:          break;
+                case Readiness::calibrating:    { data.status.refused++; return Result::calibrating; }
+                case Readiness::failed:         { data.status.refused++; return Result::calibrationfailed; }
+                default:                        { data.status.refused++; return Result::notconfigured; }
             }
             if(0 != (data.state.faults & faults::externalfault))
             {
@@ -198,6 +251,7 @@ namespace amcmj1::motdriver {
         data.target = use;
         data.hastarget = true;
         data.lasttarget = now;
+        data.lastsent = now;
         data.status.targets++;
         toamcmottarget(use);
 #if AMCMJ1_MOTDRIVER_EMULATED
@@ -213,6 +267,37 @@ namespace amcmj1::motdriver {
             data.status.watchdogs++;
             setmode(ControlMode::idle, now);
         }
+#if !AMCMJ1_MOTDRIVER_EMULATED
+        data.stale = (false == data.hasstate) || ((now - data.laststate) > mot::stalestate);
+
+        // the calibration of the quad encoder. amc.mot tells it from the motor config on (not calibrated, and the
+        // calibration requested or running). it ends well w/ a state that tells calibrated, made after the setup: one
+        // after the calibration was seen, or one that arrived mot::qencsettle after the setup. it fails when amc.mot
+        // tells calibration failed (also: invalid offset, abort by a fault, its own timeout) or after mot::qenctimeout
+        if(Readiness::calibrating == data.readiness)
+        {
+            const uint32_t f {data.state.faults};
+            const bool fresh {data.hasstate && (data.laststate > data.qencstart)};
+            if(fresh && (0 != (f & (faults::notcalibrated | faults::calibrationmask))))
+            {
+                data.qencseen = true;
+            }
+            const bool trusted {fresh && (data.qencseen || ((data.laststate - data.qencstart) > mot::qencsettle))};
+            if(trusted && (0 != (f & faults::calibrationfailed)))
+            {
+                data.readiness = Readiness::failed;
+            }
+            else if(trusted && (0 == (f & (faults::notcalibrated | faults::calibrationmask))))
+            {
+                data.readiness = (configuredALL == (data.configured & configuredALL)) ? Readiness::ready : Readiness::unconfigured;
+            }
+            else if((now - data.qencstart) > mot::qenctimeout)
+            {
+                data.readiness = Readiness::failed;
+                data.qenctimeout = true;
+            }
+        }
+#endif
 #if AMCMJ1_MOTDRIVER_EMULATED
         if((now - data.lastmodel) > (5 * embot::core::time1millisec))
         {
@@ -221,9 +306,31 @@ namespace amcmj1::motdriver {
 #endif
     }
 
+    void keepalive(embot::core::Time now)
+    {
+        if(configuredALL != (data.configured & configuredALL))
+        {
+            return;                         // before the config amc.mot does not know how to measure: no target
+        }
+        if((now - data.lastsent) < mot::keepalive)
+        {
+            return;                         // a target went to amc.mot not long ago
+        }
+        MOTORtarget t {0.0f, data.mode, 0};
+        if((ControlMode::idle != data.mode) && (true == data.hastarget))
+        {
+            t = data.target;                // the last setpoint used: the same, again
+        }
+        data.lastsent = now;
+        toamcmottarget(t);
+    }
+
     void onamcmot(const MOTORstate &state)
     {
 #if !AMCMJ1_MOTDRIVER_EMULATED
+        data.laststate = embot::core::now();
+        data.hasstate = true;
+        data.stale = false;
         data.state = state;
         data.state.configured = data.configured;
         data.state.emulated = 0;
@@ -236,7 +343,23 @@ namespace amcmj1::motdriver {
 #endif
     }
 
-    MOTORstate state() { return data.state; }
+    MOTORstate state()
+    {
+        MOTORstate s {data.state};
+        if(true == data.stale)
+        {
+            s.faults |= faults::stalestate;
+        }
+        if(true == data.qenctimeout)
+        {
+            s.faults |= faults::calibrationtimeout;
+        }
+        if(Readiness::ready != data.readiness)
+        {
+            s.faults |= faults::notready;
+        }
+        return s;
+    }
     MOTORpids pids() { return data.pids; }
     MOTORsetup setup() { return data.setup; }
     MOTORtarget lasttarget() { return data.target; }

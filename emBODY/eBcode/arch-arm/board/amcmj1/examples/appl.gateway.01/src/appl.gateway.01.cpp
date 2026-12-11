@@ -699,10 +699,12 @@ void eventbasedthread_onevent(embot::os::Thread * /*t*/, embot::os::EventMask ev
     const embot::core::Time t0 {embot::core::now()};
     ctx.load.wakes++;
 
-    // the position sensor: take the last read and start the next one (non-blocking), before the state frame is built
+    // the position sensor: take the last read and start the next one (non-blocking), before the state frame is built.
+    // the same 1 ms clock gives the keepalive of the macromotor: a target to amc.mot at least every mot::keepalive
     if(check(eventmask, gateway::evtPOStick))
     {
         posdriver::tick(t0);
+        motdriver::keepalive(t0);
     }
 
     // the commands first, one at a time thanks to the priorities. they only send CAN frames: the outcome arrives
