@@ -51,8 +51,39 @@ static_assert((embot::app::bldc::mbd::interface::maxMOTORs >= 1) && (embot::app:
 
 namespace embot::app::bldc::mbd::interface {
     
+    // qencCalibrationSignal
+    // true: the board tells the state of the calibration of the quad encoder (Encoder Offset Search / Encoder Index
+    // Homing, see embot::prot::can::motor::board::mbd), w/out any change in the generated code. it is a fallback until
+    // the model exports these outputs itself:
+    // - Message_STATUS::quadencoderstate uses the layout of embot::prot::can::motor::board::mbd::QEstate:
+    //   not_calibrated = !Flags.calibration_done, the calibration in progress from Flags.calibration_type, and
+    //   calibration_failed deduced (quad encoder in the motor config, calibration_done false, no calibration in progress)
+    // - Message_STATUS::motorfaultstate uses embot::prot::can::motor::board::mbd::MotorFaultState: ExternalFaultAsserted
+    //   and also OverCurrentFailure, which the model sets
+    // - the control mode which the board tells (STATUS, GET_CONTROL_MODE) is idle while a calibration runs, and not the
+    //   current mode that the supervisor uses internally for it
+    // - FOC and STATUS are sent at every tick once the motor is configured (control mode != NotConfigured), not only in
+    //   the ticks where a target arrives
+    // the mock (bldcMBDinterfaceMOCK) also emulates the calibration.
+    // false: everything as before (quadencoderstate always 0, emission only w/ the targets, etc).
+    constexpr bool qencCalibrationSignal {true};
+
     // utilities
     std::string to_string(const ControlModes &cm);
+
+    // the calibration of the quad encoder as the protocol tells it
+    constexpr embot::prot::can::motor::board::mbd::QencCalibration toQencCalibration(CalibrationTypes t)
+    {
+        using QC = embot::prot::can::motor::board::mbd::QencCalibration;
+        QC q {QC::none};
+        switch(t)
+        {
+            case CalibrationTypes_Full_Calibration: { q = QC::offsetSearch; } break;
+            case CalibrationTypes_Search_Index:     { q = QC::indexHoming; } break;
+            default:                                { q = QC::none; } break;
+        }
+        return q;
+    }
     std::string to_string(const SupervisorInputLimits &sil);
     
     struct Converter
@@ -196,6 +227,8 @@ namespace embot::app::bldc::mbd::interface {
         // getter
         bool get_fault() const;
         embot::app::bldc::mbd::interface::ControlModes get_controlmode(uint8_t motor) const;        
+        // the control mode that the board tells outside (STATUS, GET_CONTROL_MODE). see qencCalibrationSignal
+        embot::app::bldc::mbd::interface::ControlModes get_reportedcontrolmode(uint8_t motor) const;
         bool get_transmit(embot::prot::can::motor::periodic::CMD cmd, uint8_t motor) const;         
         void get(canFOCinfo &info, uint8_t motor) const;
         void get(canSTATUSinfo &info, uint8_t motor) const;        
@@ -219,6 +252,10 @@ namespace embot::app::bldc::mbd::interface {
         embot::app::bldc::mbd::interface::ExtY_iterative_motion_controller_T * get_output() const;
         embot::app::bldc::mbd::interface::State& get_state();
 
+        // to be called once per tick, after the step of the model (or of the mock): it follows the start of the
+        // calibration of the quad encoder after a motor config (see qencCalibrationSignal)
+        void update();
+
     private:
         
         // -- pointers to mbd data.       
@@ -227,6 +264,22 @@ namespace embot::app::bldc::mbd::interface {
         embot::app::bldc::mbd::interface::ExtY_iterative_motion_controller_T * output {nullptr};  
 
         embot::app::bldc::mbd::interface::State state {};
+
+        // -- the start of the calibration of the quad encoder (used only w/ qencCalibrationSignal).
+        // the model stores a SET_MOTOR_CONFIG at once but starts the calibration one or more ticks later: in between
+        // its Flags would tell "calibrated" (an older calibration) or "failed" (quad encoder, not done, none running).
+        // so, from the motor config w/ the quad encoder until the model shows the calibration running, the STATUS tells
+        // the calibration requested. if it does not start within qencstarttimeout ticks, it tells calibration_failed
+        struct QencPending
+        {
+            bool pending {false};       // a motor config w/ the quad encoder arrived, the calibration has not started yet
+            bool startfailed {false};   // it did not start within qencstarttimeout (until the next motor config)
+            embot::prot::can::motor::board::mbd::QencCalibration requested {embot::prot::can::motor::board::mbd::QencCalibration::none};
+            uint16_t ticks {0};         // ticks since the motor config
+            constexpr QencPending() = default;
+        };
+        static constexpr uint16_t qencstarttimeout {100};   // [ticks] = 100 ms
+        QencPending qencpending[maxMOTORs] {};
 
     private:
         

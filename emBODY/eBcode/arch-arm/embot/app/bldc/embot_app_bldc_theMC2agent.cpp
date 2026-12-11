@@ -891,7 +891,7 @@ bool embot::app::bldc::theMC2agent::Impl::get(const embot::prot::can::motor::pol
     
     replyinfo.motorindex = info.motorindex;
     uint8_t motor = embot::core::tointegral(info.motorindex);
-    auto mbdcm = io2handle.get_controlmode(motor);
+    auto mbdcm = io2handle.get_reportedcontrolmode(motor);
     embot::app::bldc::mbd::interface::Converter::tocan(mbdcm, replyinfo.controlmode);
     
 #if defined(DEBUG_print_decoded_CAN_frames)

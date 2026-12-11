@@ -17,6 +17,7 @@
 
 #include <cstring>
 #include <initializer_list>
+#include <string>
 
 
 #if 0
@@ -35,6 +36,13 @@ At date of 30 Sept 2024, this mask is used mainly but the `foc` board, so we hav
 
 The other boards `amcbldc`, `amc.motor`, `amcfoc.mot` use only its `.ExternalFaultAsserted` field because they dont 
 have the same chips, so for now they may share the same implementation.
+
+At date of 11 Dec 2026 we add `embot::prot::can::motor::board::mbd` for the boards that run the code generated from
+the MBD models and C++ communication wrapper ( `amcfoc`, `amcmj1`). It has its own `QEstate`, which also tells the state of the
+calibration of the quad encoder (Encoder Offset Search / Encoder Index Homing), and its own `MotorFaultState` w/ only
+the flags that the MBD code sets. The receiver of a Message_STATUS chooses the `foc` or the `mbd` layout from the
+board that sent it (and from its protocol version). The bits that the two layouts have in common keep the same
+position, so a receiver that still uses `foc` reads them correctly.
 
 
 
@@ -155,7 +163,132 @@ namespace embot::prot::can::motor::board  {
         };   
     
     } //     namespace foc {   
-    
+
+
+    namespace mbd {
+
+        // the calibration of the quad encoder, started by a SET_MOTOR_CONFIG w/ MotorConfig::Flag::hasRotorEncoder:
+        // - offsetSearch: Encoder Offset Search, w/ MotorConfig::rotorIndexOffset = -1. it finds the offset (the
+        //                 mechanical angle, from the encoder index, where the electrical angle is 0). typically done
+        //                 once per motor
+        // - indexHoming:  Encoder Index Homing, w/ MotorConfig::rotorIndexOffset >= 0. it moves the rotor until the
+        //                 encoder index, then the given offset is applied. done at every motor config
+        enum class QencCalibration : uint8_t { none = 0, offsetSearch = 1, indexHoming = 2 };
+
+        constexpr const char * tostring(QencCalibration c)
+        {
+            return (QencCalibration::offsetSearch == c) ? "offsetSearch" :
+                   ((QencCalibration::indexHoming == c) ? "indexHoming" : "none");
+        }
+
+        // use it to manage Message_STATUS::Info::quadencoderstate of the boards which run the MBD code
+        struct QEstate : embot::core::binary::mask::Mask<uint8_t>
+        {
+            #if 0
+                 pos:   76543210
+                vals:   FCCNPISD
+                        D: dirty, S: stuck, I: index_broken, P: phase_broken, N: not_calibrated (as in foc)
+                        CC: the calibration in progress (QencCalibration), F: calibration_failed
+            #endif
+
+            enum class Flag : uint8_t
+            {
+                dirty                   = 0,
+                stuck                   = 1,
+                index_broken            = 2,
+                phase_broken            = 3,
+                not_calibrated          = 4,    // the position of the rotor is not valid yet
+                calibration_failed      = 7     // the last calibration of the quad encoder failed
+            };
+
+            static constexpr uint8_t calibrationpos {5};
+            static constexpr uint8_t calibrationmask {0x3};
+
+            constexpr QEstate() = default;
+            constexpr QEstate(uint8_t m) : embot::core::binary::mask::Mask<uint8_t>(m) {}
+
+            constexpr QEstate(const std::initializer_list<Flag> &flags) : embot::core::binary::mask::Mask<uint8_t>(0)
+            {
+                for(const auto &f : flags) set(f);
+            }
+
+            constexpr void set(Flag f)
+            {
+                embot::core::binary::mask::Mask<uint8_t>::set(embot::core::tointegral(f));
+            }
+
+            constexpr bool check(Flag f) const
+            {
+                return embot::core::binary::mask::Mask<uint8_t>::check(embot::core::tointegral(f));
+            }
+
+            constexpr void setCalibration(QencCalibration c)
+            {
+                const uint8_t m {static_cast<uint8_t>(calibrationmask << calibrationpos)};
+                const uint8_t v {static_cast<uint8_t>((embot::core::tointegral(c) & calibrationmask) << calibrationpos)};
+                load(static_cast<uint8_t>((get() & static_cast<uint8_t>(~m)) | v));
+            }
+
+            constexpr QencCalibration getCalibration() const
+            {
+                const uint8_t v {static_cast<uint8_t>((get() >> calibrationpos) & calibrationmask)};
+                return (v > embot::core::tointegral(QencCalibration::indexHoming)) ? QencCalibration::none : static_cast<QencCalibration>(v);
+            }
+
+            std::string to_string() const
+            {
+                std::string r {"QE{"};
+                if(check(Flag::dirty))              { r += "dirty "; }
+                if(check(Flag::stuck))              { r += "stuck "; }
+                if(check(Flag::index_broken))       { r += "index_broken "; }
+                if(check(Flag::phase_broken))       { r += "phase_broken "; }
+                if(check(Flag::not_calibrated))     { r += "not_calibrated "; }
+                if(check(Flag::calibration_failed)) { r += "calibration_failed "; }
+                r += std::string("calibration = ") + tostring(getCalibration()) + "}";
+                return r;
+            }
+        };
+
+        // use it to manage Message_STATUS::Info::motorfaultstate of the boards which run the MBD code. it has only
+        // the flags that the MBD code sets, at the same positions as in foc::MotorFaultState
+        struct MotorFaultState : embot::core::binary::mask::Mask<uint32_t>
+        {
+            enum class Flag : uint8_t
+            {
+                OverCurrentFailure      = 4,
+                ExternalFaultAsserted   = 7
+            };
+
+            constexpr MotorFaultState() = default;
+            constexpr MotorFaultState(uint32_t m) : embot::core::binary::mask::Mask<uint32_t>(m) {}
+            constexpr MotorFaultState(const std::initializer_list<Flag> &flags) : embot::core::binary::mask::Mask<uint32_t>(0)
+            {
+                for(const auto &f : flags) set(f);
+            }
+
+            constexpr void set(Flag f)
+            {
+                embot::core::binary::mask::Mask<uint32_t>::set(embot::core::tointegral(f));
+            }
+
+            constexpr bool check(Flag f) const
+            {
+                return embot::core::binary::mask::Mask<uint32_t>::check(embot::core::tointegral(f));
+            }
+
+            std::string to_string() const
+            {
+                std::string r {"MFS{"};
+                if(check(Flag::ExternalFaultAsserted))  { r += "ExternalFaultAsserted "; }
+                if(check(Flag::OverCurrentFailure))     { r += "OverCurrentFailure "; }
+                if(' ' == r.back()) { r.pop_back(); }
+                r += "}";
+                return r;
+            }
+        };
+
+    } // namespace mbd {
+
 } // namespace embot::prot::can::motor::board {
 
 
