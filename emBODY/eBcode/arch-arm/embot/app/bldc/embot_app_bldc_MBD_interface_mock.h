@@ -12,6 +12,7 @@
 
 #include "embot_core.h"
 #include "embot_app_bldc_MBD_interface.h"
+#include <vector>
 
 #if 0
 
@@ -29,6 +30,13 @@ namespace embot::app::bldc::mbd::interface::mock {
     void process_01_input();
     void process_02_activity();
     void process_03_output();   
+
+    // [emulation] the FOC of the mock, called by embot::app::bldc::mbd::interface::foc() at every PWM period (interrupt).
+    // i (what the hw driver measures) is discarded: the inputs of the model are the sensors of the emulated motor
+    // (the phase currents, the hall status and angles, the quad encoder counter and counter at the last index),
+    // computed at every tick and published w/ a double buffer, so it is safe to call it from the interrupt.
+    // o is not modified: the mock does not give a real pwm
+    void foc(const std::vector<IO2::FOCinput> &i, std::vector<IO2::FOCoutput> &o);
 }
 
 

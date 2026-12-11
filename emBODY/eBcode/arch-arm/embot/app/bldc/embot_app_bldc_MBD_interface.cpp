@@ -140,33 +140,37 @@ namespace embot::app::bldc::mbd::interface {
         //AMCFOC_step_Time_1ms();
         embot::app::bldc::mbd::interface::MBD_step();
 #endif        
+        // after the step: IO2 follows what the model has done
+        _io2.update();
     }
     
     
     void foc(const std::vector<IO2::FOCinput> &i, std::vector<IO2::FOCoutput> &o)
     {
+#if defined(USE_MOCK)
+        // the mock: i is discarded and the model gets the sensors of the emulated motor instead. o is not modified:
+        // no real pwm comes from the mock, so a motor attached to the board does not move
+        embot::app::bldc::mbd::interface::mock::foc(i, o);
+#else
         // we process at most maxMOTORs motors, even if the vectors are bigger
         const uint8_t ni = static_cast<uint8_t>(std::min<size_t>(i.size(), maxMOTORs));
         const uint8_t no = static_cast<uint8_t>(std::min<size_t>(o.size(), maxMOTORs));
-        
+
         // set
         for(uint8_t n=0; n<ni; n++)
         {
             _io2.set(i[n], n);
         }
 
-#if defined(USE_MOCK)
-
-#else        
         //AMCFOC_step_FOC();
         embot::app::bldc::mbd::interface::MBD_foc();
-#endif
         
         // get
         for(uint8_t n=0; n<no; n++)
         {
             _io2.get(o[n], n);
         }
+#endif
 
     }        
     
@@ -509,7 +513,21 @@ namespace embot::app::bldc::mbd::interface {
         re.motor_config_content = mc;
         re.motor_id = motor; 
             
-        addevent(re, motor);
+        const bool added {addevent(re, motor)};
+
+        if constexpr(qencCalibrationSignal)
+        {
+            // the model starts the calibration only from has_quadrature_encoder (use_index is not checked)
+            if(added && validmotor(motor))
+            {
+                using QC = embot::prot::can::motor::board::mbd::QencCalibration;
+                QencPending &qp {qencpending[motor]};
+                qp.pending = (0 != mc.has_quadrature_encoder);
+                qp.startfailed = false;
+                qp.ticks = 0;
+                qp.requested = (false == qp.pending) ? QC::none : ((-1 == mc.rotor_index_offset) ? QC::offsetSearch : QC::indexHoming);
+            }
+        }
         
         return true;        
     }
@@ -617,6 +635,22 @@ namespace embot::app::bldc::mbd::interface {
         
         return fieldref(output->Flags_d, motor).control_mode;
     }
+
+    ControlModes IO2::get_reportedcontrolmode(uint8_t motor) const
+    {
+        ControlModes cm {get_controlmode(motor)};
+        if constexpr(qencCalibrationSignal)
+        {
+            // while a calibration of the quad encoder runs the supervisor uses the current mode internally: outside
+            // the board stays idle (the calibration is told by the quadencoderstate). a HwFault is always told as it is
+            if(validmotor(motor) && (ControlModes_Current == cm) &&
+               (CalibrationTypes_None != fieldref(output->Flags_d, motor).calibration_type))
+            {
+                cm = ControlModes_Idle;
+            }
+        }
+        return cm;
+    }
     
 #warning verifica perche' entrambi i motori mandano ..... e non va bene    
     bool IO2::get_transmit(embot::prot::can::motor::periodic::CMD cmd, uint8_t motor) const
@@ -635,13 +669,15 @@ namespace embot::app::bldc::mbd::interface {
             default: {} break;
                 
             case embot::prot::can::motor::periodic::CMD::STATUS:
-            {
-                r = flags.enable_sending_msg_status;
-            } break;
-            
             case embot::prot::can::motor::periodic::CMD::FOC:
             {
                 r = flags.enable_sending_msg_status;
+                if constexpr(qencCalibrationSignal)
+                {
+                    // also at every tick once configured, so that the receiver sees the motor (and its calibration)
+                    // also when no target arrives. the model alone sends them only in the ticks w/ a target
+                    r = r || (ControlModes_NotConfigured != flags.control_mode);
+                }
             } break; 
             case embot::prot::can::motor::periodic::CMD::ADDITIONAL_STATUS:
             {
@@ -697,10 +733,21 @@ namespace embot::app::bldc::mbd::interface {
         }
         
         set_controlmode(info.controlmode, motor);
-        #warning QES is TODEDONE // info.quadencoderstate;
-        embot::prot::can::motor::board::foc::QEstate qes {0};
-        qes.load(info.quadencoderstate);    // info.motorfaultstate
-        // nad now use qes
+        if constexpr(qencCalibrationSignal)
+        {
+            // the flags of the quad encoder go into the flags of the STATUS message of the model. the calibration bits
+            // of the quadencoderstate are not stored: get() takes them from the Flags of the supervisor
+            using QE = embot::prot::can::motor::board::mbd::QEstate;
+            const QE qes {info.quadencoderstate};
+            state.messages[motor]->status.flags.dirty = qes.check(QE::Flag::dirty);
+            state.messages[motor]->status.flags.stuck = qes.check(QE::Flag::stuck);
+            state.messages[motor]->status.flags.index_broken = qes.check(QE::Flag::index_broken);
+            state.messages[motor]->status.flags.phase_broken = qes.check(QE::Flag::phase_broken);
+            state.messages[motor]->status.flags.not_calibrated = qes.check(QE::Flag::not_calibrated) ? 1.0f : 0.0f;
+            using MFS = embot::prot::can::motor::board::mbd::MotorFaultState;
+            state.messages[motor]->status.flags.OverCurrentFailure = MFS{info.motorfaultstate}.check(MFS::Flag::OverCurrentFailure);
+        }
+        // else: the quadencoderstate (QES) is not used (see qencCalibrationSignal)
         state.messages[motor]->status.flags.ExternalFaultAsserted = get_fault();
         state.messages[motor]->status.pwm_fbk = info.pwmfeedback;
 
@@ -713,16 +760,69 @@ namespace embot::app::bldc::mbd::interface {
             return;
         }
         
-        #warning QES is TODEDONE
-        info.controlmode = get_controlmode(motor);
-        info.quadencoderstate = 0;
-        info.pwmfeedback = state.messages[motor]->status.pwm_fbk;       
-        embot::prot::can::motor::board::foc::MotorFaultState mfs {0};
-        if(true == get_fault())
+        if constexpr(qencCalibrationSignal)
         {
-            mfs.set(embot::prot::can::motor::board::foc::MotorFaultState::Flag::ExternalFaultAsserted);
+            info.controlmode = get_reportedcontrolmode(motor);
+            info.pwmfeedback = state.messages[motor]->status.pwm_fbk;
+
+            const auto &qf {state.messages[motor]->status.flags};
+            const auto &fl {fieldref(output->Flags_d, motor)};
+            const bool hasqenc {0 != state.actcfg[motor]->motor.externals.has_quadrature_encoder};
+
+            // the quad encoder, w/ the layout of embot::prot::can::motor::board::mbd::QEstate
+            using QE = embot::prot::can::motor::board::mbd::QEstate;
+            QE qes {0};
+            if(true == qf.dirty) { qes.set(QE::Flag::dirty); }
+            if(true == qf.stuck) { qes.set(QE::Flag::stuck); }
+            if(true == qf.index_broken) { qes.set(QE::Flag::index_broken); }
+            if(true == qf.phase_broken) { qes.set(QE::Flag::phase_broken); }
+            // not calibrated: the flag of the STATUS of the model (today always 0 in SupervisorFSM_TX), or the supervisor
+            // has not finished the calibration (Flags.calibration_done is false from the start, and after a
+            // SET_MOTOR_CONFIG w/ the quad encoder until the calibration ends; true at once w/out the quad encoder)
+            const QencPending &qp {qencpending[motor]};
+            if(true == qp.pending)
+            {
+                // between the motor config and the real start: the calibration requested, never calibrated nor failed
+                qes.set(QE::Flag::not_calibrated);
+                qes.setCalibration(qp.requested);
+            }
+            else if(true == qp.startfailed)
+            {
+                // the calibration did not start
+                qes.set(QE::Flag::not_calibrated);
+                qes.set(QE::Flag::calibration_failed);
+            }
+            else
+            {
+                if((0.0f != qf.not_calibrated) || (false == fl.calibration_done)) { qes.set(QE::Flag::not_calibrated); }
+                qes.setCalibration(toQencCalibration(fl.calibration_type));
+                // failed (deduced): a motor config w/ the quad encoder, but the calibration is neither done nor in
+                // progress. it covers the invalid offset of the Encoder Offset Search and the abort by a fault (and a
+                // future timeout)
+                if(hasqenc && (false == fl.calibration_done) && (CalibrationTypes_None == fl.calibration_type)) { qes.set(QE::Flag::calibration_failed); }
+            }
+            info.quadencoderstate = qes.get();
+
+            // the faults, w/ the layout of embot::prot::can::motor::board::mbd::MotorFaultState
+            using MFS = embot::prot::can::motor::board::mbd::MotorFaultState;
+            MFS mfs {0};
+            if(true == get_fault()) { mfs.set(MFS::Flag::ExternalFaultAsserted); }
+            if(true == qf.OverCurrentFailure) { mfs.set(MFS::Flag::OverCurrentFailure); }
+            info.motorfaultstate = mfs.get();
         }
-        info.motorfaultstate = mfs.get();
+        else
+        {
+            // the quadencoderstate (QES) is not used (see qencCalibrationSignal)
+            info.controlmode = get_controlmode(motor);
+            info.quadencoderstate = 0;
+            info.pwmfeedback = state.messages[motor]->status.pwm_fbk;       
+            embot::prot::can::motor::board::foc::MotorFaultState mfs {0};
+            if(true == get_fault())
+            {
+                mfs.set(embot::prot::can::motor::board::foc::MotorFaultState::Flag::ExternalFaultAsserted);
+            }
+            info.motorfaultstate = mfs.get();
+        }
         
     }   
     
@@ -819,6 +919,30 @@ namespace embot::app::bldc::mbd::interface {
         return output;
     }
     
+
+    void IO2::update()
+    {
+        if constexpr(qencCalibrationSignal)
+        {
+            for(uint8_t m=0; m<maxMOTORs; m++)
+            {
+                QencPending &qp {qencpending[m]};
+                if(false == qp.pending)
+                {
+                    continue;
+                }
+                if(CalibrationTypes_None != fieldref(output->Flags_d, m).calibration_type)
+                {
+                    qp.pending = false;         // the calibration has started: from now on the Flags of the model tell
+                }
+                else if(++qp.ticks >= qencstarttimeout)
+                {
+                    qp.pending = false;         // it did not start (e.g. the model was not in idle, or in fault)
+                    qp.startfailed = true;
+                }
+            }
+        }
+    }
 
     State& IO2::get_state()
     {
