@@ -29,8 +29,9 @@ class FakeGtw:
     """amc.gtw in a few lines: rpc enable / disable, MIT -> velocity, counters; it can be mute or have a broken device.
     the motor_cubemars: off, then OPcubeENABLE -> running (status 2), OPcubeDISABLE -> initialised (status 1); a MIT moves
     it only while it runs. the motor_macro as amcmj1_motdriver: pids + setup -> configured, then a control mode, then the
-    targets of that mode; it can have an external fault, or ignore the control modes. the position sensor: always read
-    (no rpc), it can be broken"""
+    targets of that mode; it can have an external fault, or ignore the control modes; not ready (bit 14) until configured
+    and, w/ mm_calib > 0, for mm_calib s after the setup (the calibration of the qenc), which can fail (bit 12). the
+    position sensor: always read (no rpc), it can be broken"""
 
     def __init__(self):
         self.cube = self.cube_run = self.pax = False
@@ -41,9 +42,18 @@ class FakeGtw:
         self.trx = 0.0
         self.mm_conf, self.mm_mode, self.mm_vel, self.mm_fault, self.mm_ignore = 0, 0, 0.0, False, False
         self.gwfault = False
+        self.mm_calib, self.mm_calibfail, self.mm_calibend = 0.0, False, 0.0
+        self.now = 0.0
         self.rpcs = []
 
+    def mm_notready(self):
+        return self.mm_conf != 3 or self.now < self.mm_calibend or self.mm_failed()
+
+    def mm_failed(self):
+        return self.mm_calibfail and self.mm_conf == 3 and self.now >= self.mm_calibend
+
     def apply(self, cmd, t):
+        self.now = t
         if cmd["rpc_go"]:
             op = cmd["rpc_op"]
             self.rpcs.append((t, op, cmd["rpc_arg"]))
@@ -60,7 +70,8 @@ class FakeGtw:
                 self.mm_conf |= 1
             elif op == C.OP_MOTOR_SETUP:
                 self.mm_conf |= 2
-            elif op == C.OP_MOTOR_MODE and not self.mm_ignore and (cmd["rpc_arg"] == C.CM_IDLE or (self.mm_conf == 3 and not self.gwfault)):
+                self.mm_calibend = t + self.mm_calib
+            elif op == C.OP_MOTOR_MODE and not self.mm_ignore and (cmd["rpc_arg"] == C.CM_IDLE or (not self.mm_notready() and not self.gwfault)):
                 self.mm_mode = cmd["rpc_arg"]
         if cmd["motor_macro_valid"] and not self.gwfault and cmd["motor_macro_mode"] == self.mm_mode and self.mm_mode == C.CM_SPEEDVOLTAGE:
             self.mm_vel = cmd["motor_macro_target"]
@@ -86,7 +97,8 @@ class FakeGtw:
         fb.update(valid=True, has_motor_cubemars_status=True, motor_cubemars_status=st, motor_cubemars_counter=self.cubecnt,
                   motor_cubemars_vel=self.vel, motor_cubemars_pos=self.pos, sensor_torque_counter=self.paxcnt, trx=self.trx,
                   has_motor_macro=True, motor_macro_mode=self.mm_mode, motor_macro_configured=self.mm_conf,
-                  motor_macro_faults=C.FAULT_EXTERNAL if self.mm_fault else 0, motor_macro_vel=self.mm_vel,
+                  motor_macro_faults=(C.FAULT_EXTERNAL if self.mm_fault else 0) | (C.FAULT_NOTREADY if self.mm_notready() else 0)
+                  | (4096 if self.mm_failed() else 0), motor_macro_vel=self.mm_vel,
                   gw_extfault=1 if self.gwfault else 0, has_sensor_position=True, sensor_position_counter=self.poscnt,
                   sensor_position_flags=0 if self.pos_broken else C.POS_VALID)
         return fb
@@ -159,10 +171,18 @@ def run(spec):
         (30.000, lambda: req.update(extfault=False)),
         (30.200, lambda: req.update(extfault=True)),
         (30.210, lambda: setattr(gtw, "gwfault", False)),                                       # amc.gtw restarts: it forgets
+        (31.000, lambda: req.update(extfault=False)),                                          # released
+        (31.500, lambda: ask(act["deinit"], devices=macro)),
+        (32.000, lambda: (setattr(gtw, "mm_calib", 3.0), ask(act["init"], devices=macro))),   # the qenc calibrates for 3 s
+        (36.000, lambda: ask(act["start"], mode=m["motor_macro_velocity"].id, params=params(90.0), duration=0.0)),
+        (37.000, lambda: ask(act["stop"])),
+        (38.000, lambda: ask(act["deinit"], devices=macro)),
+        (38.500, lambda: setattr(gtw, "mm_calibfail", True)),
+        (39.000, lambda: ask(act["init"], devices=macro)),                                     # the calibration fails: err 5
     ]
     trace, log = [], []
     k, ev = 0, 0
-    while k * DT < 31.0:
+    while k * DT < 43.0:
         t = round(k * DT, 6)
         while ev < len(events) and t >= events[ev][0] - 1e-9:
             events[ev][1]()
@@ -271,6 +291,17 @@ def check(trace, spec, gtw):
          and at(30.1)[4]["state"] == C.ST_IDLE and ops(30.0, 30.1) == [(C.OP_GW_FAULT, 0)])
     test("amc.gtw out of step (it lost the EXTFAULT): OPgwFAULT 1 again after FAULT_SYNC", ops(30.21, 30.69) == []
          and ops(30.69, 30.75) == [(C.OP_GW_FAULT, 1)] and at(30.8)[2]["gw_extfault"] == 1 and at(30.8)[4]["state"] == C.ST_EXTFAULT)
+    test("EXTFAULT released, deinit motor_macro", at(31.9)[4]["state"] == C.ST_IDLE and not (at(31.9)[4]["inited"] & macro))
+    test("init motor_macro w/ the qenc: configured but calibrating, the init waits beyond CHECK_TIME",
+         at(34.0)[4]["state"] == C.ST_INITIALISING and at(34.0)[4]["err"] == 0 and at(34.0)[2]["motor_macro_configured"] == 3
+         and at(34.0)[2]["motor_macro_faults"] & C.FAULT_NOTREADY)
+    test("the calibration ends: initialised, done", at(35.5)[4]["state"] == C.ST_IDLE and at(35.5)[4]["inited"] & macro
+         and at(35.5)[4]["result"] == C.RES_DONE)
+    test("then motor_macro_velocity starts at once: speedvoltage", at(36.5)[4]["state"] == C.ST_RUNNING
+         and at(36.5)[2]["motor_macro_mode"] == 0x0A and at(36.5)[4]["err"] == 0)
+    test("the calibration fails: still initialising after CHECK_TIME, then err 5 at once (not after MM_READY_TIME)",
+         at(41.0)[4]["state"] == C.ST_INITIALISING and at(42.5)[4]["err"] == C.ERR_MOTOR_MACRO
+         and at(42.5)[4]["result"] == C.RES_FAILED and not (at(42.5)[4]["inited"] & macro))
     print(f"{sum(ok)}/{len(ok)} supervisor checks passed")
     return all(ok)
 

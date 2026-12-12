@@ -43,11 +43,13 @@ namespace embot::app::boards {
             case Board::mtb4w:      { c = "mtb4w"; } break;
             case Board::pmc:        { c = "pmc"; } break;
             case Board::amcbldc:    { c = "amcbldc"; } break;
+            case Board::bms:        { c = "bms"; } break;
             case Board::mtb4c:      { c = "mtb4c"; } break;
             case Board::amc2c:      { c = "amc2c"; } break;
             case Board::strain2c:   { c = "strain2c"; } break;
             case Board::bat:        { c = "bat"; } break;
             case Board::amcfoc2c:   { c = "amcfoc2c"; } break;
+            case Board::amcmj1_mot: { c = "amcmj1_mot"; } break;
             case Board::ems4:       { c = "ems4"; } break;
             case Board::mc4plus:    { c = "mc4plus"; } break;
             case Board::mc2plus:    { c = "mc2plus"; } break;

@@ -36,6 +36,9 @@ the amcmj1.appl.gateway: TETHER for diagnostics and accessory operations, and th
 
 #endif
 
+#include "embot_app_eth_theICCservice.h"
+#include "embot_app_eth_theICCserviceROP.h"
+#include "embot_app_eth_theICCserviceCAN.h"
 
 #include "embot_svc_tether.h"
 #include "embot_svc_theTETHERservice.h"
@@ -47,6 +50,7 @@ the amcmj1.appl.gateway: TETHER for diagnostics and accessory operations, and th
 #include "amcmj1_canbus.h"              // the CAN bus shared by the drivers
 #include "amcmj1_paxdriver.h"           // the driver of the PX3Q over CAN, w/ PAXcfg and PAXstatus
 #include "amcmj1_cubedriver.h"         // the driver of the CubeMars over CAN, w/ CUBEcfg, CUBEmit, CUBEstate
+#include "amcmj1_motlink.h"            // the link w/ amc.mot over the ICC (CAN frames)
 #include "amcmj1_motdriver.h"           // the macromotor: amc.mot on the CM7 (ICC to do, emulated for now)
 #include "amcmj1_posdriver.h"           // the position sensor of the joint: SPI encoder every 1 ms (emulated for now)
 #include "dictionary.amcmj1.h"         // the Dictionary: amcmj1::dict::dictionary and the handles amcmj1::vars::vXxx
@@ -163,6 +167,10 @@ void onIdle(embot::os::Thread * /*t*/, void * /*idleparam*/)
 }
 
 void startGATEWAY();
+bool OnICCROPrx(const embot::app::eth::icc::ItemROP &rxrop, embot::app::eth::icc::ItemROP &reply);
+
+// the result of the ping of the ICC at startup (initSystem): w/out it the link w/ amc.mot is in error (motlink::init())
+bool iccpinged {false};
 
 void initSystem(embot::os::Thread * /*t*/, void * /*initparam*/)
 {
@@ -182,11 +190,40 @@ void initSystem(embot::os::Thread * /*t*/, void * /*initparam*/)
         theleds.get(l).on();
         theleds.get(l).off();
     }
+    
+    // -- icc starts in here. we are in the tINIT, so we must somehow let the threads of the ICC run
+    //    so, we shall put the thread to sleep for a bit and wait some more time so that the other core can be activated  
+    embot::app::eth::icc::theICCservice::getInstance().initialise(embot::app::eth::icc::iccmastercfg);  
+    embot::app::eth::icc::theICCserviceROP::getInstance().initialise({}); 
+    embot::app::eth::icc::theICCserviceROP::getInstance().set(OnICCROPrx);    
+
+    // the CAN frames w/ amc.mot: its parser and its rx callback are set by amcmj1::motlink::init() (motdriver::init())
+    // in the startup of tGATEWAY, which is the thread that parses them
+    embot::app::eth::icc::theICCserviceCAN::getInstance().initialise({}); 
+
+    embot::os::rtos::thread_sleep( embot::os::rtos::scheduler_thread_running(), 20*embot::core::time1millisec);        
+    embot::core::wait(10*embot::core::time1millisec);        
 
     // the lines of embot::core::print() also to host:9999. it is started first so that it keeps all the lines printed from
     // now on: its socket is opened by its thread, which runs after this init thread (so after theIPservice::initialise())
     embot::svc::theLogger::getInstance().initialise(amcmj1::net::logger);
 
+    // the ping: if the other core acks it, the ICC works. if not, the link w/ amc.mot starts in error (motdriver::init())
+    // and the gateway thread pings it again every second until it answers (motlink::tick()): no need to wait here
+    iccpinged = embot::app::eth::icc::theICCserviceROP::getInstance().ping(100*embot::core::time1millisec);
+    embot::core::print(iccpinged ? "the other core replies to ICC ping" : "ERROR: the other core does not ack to ICC ping");
+
+    {
+        embot::app::icc::Signature sign {};
+        embot::app::eth::icc::ItemROP::Variable varSIGN {embot::app::eth::icc::ItemROP::IDsignature, 16, &sign};
+        
+        bool ok = embot::app::eth::icc::theICCserviceROP::getInstance().ask(varSIGN, 30*1000);
+        embot::core::print(ok ? "the other core has signature = " + sign.to_string() : "ask<IDsignature> to other core is KO");
+      
+    }
+    
+        
+    
     // theTETHERservice needs theIPservice
     startIPservice();
 
@@ -358,6 +395,11 @@ void eventbasedthread_startup(embot::os::Thread *t, void * /*param*/)
     if((false == amcmj1::canbus::open(onCANrx)) || (false == amcmj1::paxdriver::open()) || (false == amcmj1::cubedriver::open()))
     {
         embot::core::print("tGATEWAY: the CAN is not available: OPpaxINIT and OPcubeINIT will fail");
+    }
+    
+    if(false == motdriver::init(iccpinged))
+    {
+        embot::core::print("tGATEWAY: the link w/ amc.mot is in error: the macromotor is not available");
     }
 }
 
@@ -685,6 +727,73 @@ void handlerpc(embot::svc::tether::SharedVariables &sv)
 }
 
 
+// ---- the bench of the macromotor on TETHER (dictionary.amcmj1.cpp): the operations leave a request or a setpoint, this thread
+//      carries them out w/ the same rules of the rpc socket 5002 and of the command packets
+
+static_assert((amcmj1::mot::Outcome::ok == static_cast<amcmj1::mot::Outcome>(amcmj1::motdriver::Result::ok)) &&
+              (amcmj1::mot::Outcome::nolink == static_cast<amcmj1::mot::Outcome>(amcmj1::motdriver::Result::nolink)),
+              "mot::Outcome must hold the values of motdriver::Result");
+
+// the window of the commands socket in use: the same of the watchdog of the macromotor
+constexpr uint32_t motorcommandswindowms {static_cast<uint32_t>(amcmj1::mot::watchdog / embot::core::time1millisec)};
+
+// OPmotorPIDS, OPmotorSETUP, OPmotorMODE: the pending request, if any, and its outcome in IDmotorREPLY
+void motorrequest(embot::svc::tether::SharedVariables &sv, embot::core::Time now)
+{
+    using namespace amcmj1;
+    mot::MOTORrequest req {};
+    mot::MOTORreply reply {};
+    sv.read(vars::vMotorRequest, req);
+    sv.read(vars::vMotorReply, reply);
+    if(req.seq == reply.seq)
+    {
+        return;                                     // nothing pending
+    }
+    mot::Outcome out {mot::Outcome::badvalue};
+    if(true == gateway::commandsrecent(now, motorcommandswindowms))
+    {
+        out = mot::Outcome::commandsinuse;          // the Speedgoat came in meanwhile
+    }
+    else
+    {
+        switch(req.op)
+        {
+            case gateway::ids::OPmotorPIDS:  { out = static_cast<mot::Outcome>(motdriver::setpids(req.pids())); } break;
+            case gateway::ids::OPmotorSETUP: { out = static_cast<mot::Outcome>(motdriver::setsetup(req.setup())); } break;
+            case gateway::ids::OPmotorMODE:
+            {
+                if((true == gateway::fault()) && (mot::ControlMode::idle != req.mode))
+                {
+                    out = mot::Outcome::extfault;
+                    break;
+                }
+                out = static_cast<mot::Outcome>(motdriver::setmode(req.mode, now));
+            } break;
+            default: {} break;
+        }
+    }
+    sv.write(vars::vMotorReply, mot::MOTORreply {req.seq, req.op, out}, tether::Origin::local);
+}
+
+// OPmotorTARGET: a new setpoint of the bench is used as the one of a command packet. not while the Speedgoat sends them
+void motortarget(embot::svc::tether::SharedVariables &sv, embot::core::Time now)
+{
+    using namespace amcmj1;
+    static uint32_t lastseq {0};
+    mot::MOTORtarget t {};
+    sv.read(vars::vMotorBench, t);
+    if(t.seq == lastseq)
+    {
+        return;
+    }
+    lastseq = t.seq;
+    if(false == gateway::commandsrecent(now, motorcommandswindowms))
+    {
+        motdriver::target(t, now);
+    }
+}
+
+
 void eventbasedthread_onevent(embot::os::Thread * /*t*/, embot::os::EventMask eventmask, void * /*param*/)
 {
     using embot::core::binary::mask::check;
@@ -812,6 +921,23 @@ void eventbasedthread_onevent(embot::os::Thread * /*t*/, embot::os::EventMask ev
         }
     }
 
+    // the bench of the macromotor on TETHER: a request (pids, setup, control mode) or a setpoint
+    if(check(eventmask, gateway::evtMOTrequest))
+    {
+        motorrequest(sv, t0);
+    }
+
+    if(check(eventmask, gateway::evtMOTtarget))
+    {
+        motortarget(sv, t0);
+    }
+
+    // the frames of amc.mot over the ICC: FOC + STATUS -> motdriver::onamcmot()
+    if(check(eventmask, gateway::evtICCrx))
+    {
+        motlink::rx();
+    }
+
     // the Speedgoat: every frame is a MIT to the CubeMars and a state frame back. after the CAN, so that the state is the latest
     if(check(eventmask, gateway::evtCMDrx))
     {
@@ -821,6 +947,8 @@ void eventbasedthread_onevent(embot::os::Thread * /*t*/, embot::os::EventMask ev
     if(check(eventmask, gateway::evtTick))
     {
         const embot::core::Time now {embot::core::now()};
+        // the frames of amc.mot, also if an evtICCrx was lost
+        motlink::rx();
 
         // the timeout of the acks of the PX3Q
         paxdriver::tick(now);
@@ -842,6 +970,10 @@ void eventbasedthread_onevent(embot::os::Thread * /*t*/, embot::os::EventMask ev
         }
         // the watchdog of all of them: no command frame (or write of the bench) for cfg.watchdogms -> disable
         cubedriver::tick(now);
+
+        // the bench of the macromotor, also if an event was lost
+        motorrequest(sv, now);
+        motortarget(sv, now);
 
         // the macromotor: no setpoint for mot::watchdog -> idle. w/ the emulation, the model goes on
         motdriver::tick(now);
@@ -919,6 +1051,143 @@ void startGATEWAY()
     amcmj1::gateway::thread->start(configEV, tGATEWAY);    
 }
 
+static constexpr embot::app::eth::Property property =
+{
+    embot::app::eth::Process::eApplication,
+    {1, 0},
+    {2026, embot::app::eth::Month::Nov, embot::app::eth::Day::twelve, 14, 49}
+};
+static constexpr embot::app::icc::Signature signature =
+{
+    embot::app::boards::Board::amcmj1,
+    {embot::app::msg::BUS::icc1, 0},
+    {property.version.major, property.version.minor, 0, 0}, 
+    {2, 0},         // protocol version
+    property.date
+};
+    
+bool OnICCROPrx(const embot::app::eth::icc::ItemROP &rxrop, embot::app::eth::icc::ItemROP &reply)
+{
+    bool r {false};
+
+    // it is mandatory that the memory of the variables stays alive after defOnROPrx() returns so in here we mark it as static 
+    // to move it away from being a temporary variable allocated on the stack
+    // a proper implementation however requires to have these variables somehow global.
+    static embot::core::Time timeoflife {0};
+    static uint64_t uid {0};
+    static uint32_t dummyUINT32 {0};
+    static embot::app::icc::Signature sign {signature};
+
+    // we fill the default w/ nothing to transmit back 
+    reply.fill(embot::app::eth::icc::ItemROP::CMD::none, rxrop.var);
+    
+    switch(rxrop.cmd)
+    {               
+        case embot::app::eth::icc::ItemROP::CMD::ping:
+        {
+            reply.fill(embot::app::eth::icc::ItemROP::CMD::ack, rxrop.var);
+        } break;
+        
+        case embot::app::eth::icc::ItemROP::CMD::ask:
+        {
+            switch(rxrop.var.descriptor.id)
+            {
+                case embot::app::eth::icc::ItemROP::IDtimeoflife:
+                {
+                    timeoflife = embot::core::now();
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::say, {{embot::app::eth::icc::ItemROP::IDtimeoflife, 8}, &timeoflife});
+                } break;
+                
+                case embot::app::eth::icc::ItemROP::IDdummyUINT32:
+                {
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::say, {{embot::app::eth::icc::ItemROP::IDdummyUINT32, 4}, &dummyUINT32});                            
+                } break;
+
+                case embot::app::eth::icc::ItemROP::IDunique64:
+                {
+                    uid = embot::hw::sys::uniqueid();
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::say, {{embot::app::eth::icc::ItemROP::IDunique64, 8}, &uid});                            
+                } break; 
+                
+                // ... other managed cases
+
+                case embot::app::eth::icc::ItemROP::IDsignature:
+                {
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::say, {{embot::app::eth::icc::ItemROP::IDsignature, 16}, &sign});                            
+                } break;                       
+
+#if defined(STM32HAL_CORE_CM7)                     
+                case embot::app::eth::icc::ItemROP::IDadcfactorycalibration:
+                {
+                    static embot::hw::adc::bsp::FactoryCalibration fc {};
+                       
+                    fc.vrefint_cal = *VREFINT_CAL_ADDR;
+                    fc.vrefint_cal_vref = VREFINT_CAL_VREF;
+                    fc.ts_cal1 = *TEMPSENSOR_CAL1_ADDR;
+                    fc.ts_cal2 = *TEMPSENSOR_CAL2_ADDR;
+                    fc.ts_cal1_temp = TEMPSENSOR_CAL1_TEMP;
+                    fc.ts_cal2_temp = TEMPSENSOR_CAL2_TEMP;
+                    fc.ts_cal_vref  = TEMPSENSOR_CAL_VREFANALOG; 
+                      
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::say, {{embot::app::eth::icc::ItemROP::IDadcfactorycalibration, sizeof(fc)}, &fc});                            
+                } break;                    
+#endif    
+                
+                default: 
+                {   // if the ID is not managed we do nothing but we send a nak back   
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::nak, rxrop.var);
+                } break;                     
+            }                    
+        } break;
+    
+        case embot::app::eth::icc::ItemROP::CMD::set:
+        {
+            switch(rxrop.var.descriptor.id)
+            {                        
+                case embot::app::eth::icc::ItemROP::IDdummyUINT32:
+                {
+                    dummyUINT32 = *reinterpret_cast<uint32_t*>(rxrop.var.memory);
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::ack, {{embot::app::eth::icc::ItemROP::IDdummyUINT32, 4}, &dummyUINT32});                                                      
+                } break;
+                
+                // ... other managed cases
+                
+                default: 
+                {   // if the ID is not managed we do nothing but we send a nak back   
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::nak, rxrop.var);
+                } break;                          
+            }
+            
+        } break;                
+
+        case embot::app::eth::icc::ItemROP::CMD::sig:
+        {
+            switch(rxrop.var.descriptor.id)
+            {                        
+                case embot::app::eth::icc::ItemROP::IDdummyUINT32:
+                {
+                    dummyUINT32 = *reinterpret_cast<uint32_t*>(rxrop.var.memory);
+                    // i dont send any ack back                                                      
+                } break;
+                
+                // ... other managed cases
+                
+                default: 
+                {   // if the ID is not managed we do nothing and we send nothing back   
+                    reply.fill(embot::app::eth::icc::ItemROP::CMD::none, rxrop.var);
+                } break;                        
+            }
+            
+        } break;  
+        
+        default: { } break; // we dont manage any other received commands
+        
+    }
+
+    r = (embot::app::eth::icc::ItemROP::CMD::none != rxrop.cmd);        
+    
+    return r;        
+}
 
 // --------------------------------------------------------------------------------------------------------------------
 // - end-of-file (leave a blank line after)

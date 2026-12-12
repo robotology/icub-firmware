@@ -563,7 +563,16 @@ namespace embot::app::bldc::mbd::interface {
     
     void IO2::set_fault(const bool pressed)
     {
-        input->ExternalFlags_j.fault_button = pressed;           
+        input->ExternalFlags_j.fault_button = usefault && pressed;
+    }
+
+    void IO2::set_usefault(bool on)
+    {
+        usefault = on;
+        if(false == usefault)
+        {
+            input->ExternalFlags_j.fault_button = false;
+        }
     }
     
     void IO2::set_controlmode(const embot::app::bldc::mbd::interface::ControlModes cm, uint8_t motor)

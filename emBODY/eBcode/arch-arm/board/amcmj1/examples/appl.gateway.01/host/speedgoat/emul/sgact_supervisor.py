@@ -9,7 +9,9 @@ delay of done; sgact_controller.m is the same in one call), step by step. Keep t
 requests (each one independent; one is executed when req['id'] changes):
   init(devices)    from idle: enable the devices not yet initialised (sensor_torque, then motor_cubemars, then the motor_macro, which
                    gets its config: OPmotorPIDS, OPmotorSETUP), then check them on the state frame (sensor_torque counter
-                   moves, motor_cubemars status 1 or 2, motor_macro configured, sensor_position valid and its counter moves).
+                   moves, motor_cubemars status 1 or 2, motor_macro configured and ready, sensor_position valid and its
+                   counter moves). the motor_macro w/ the qenc calibrates it first: while it is configured and calibrating
+                   the init waits up to MM_READY_TIME (the other devices still CHECK_TIME); a calibration failed: err 5 at once.
                    the motor_cubemars is then disabled again (OPcubeDISABLE): it is enabled only while one of its modes runs
   deinit(devices)  from idle: disable them (motor_cubemars, then sensor_torque, then the motor_macro goes idle)
   start(mode, params, duration)  from idle, if the devices of the mode are initialised and the params are in range.
@@ -39,6 +41,9 @@ class C:
     CM_IDLE, CM_SPEEDVOLTAGE, CM_HWFAULT = 0x00, 0x0A, 0xA0
     FAULT_EXTERNAL = 128
     MM_CONFIGURED = 3
+    FAULT_NOTREADY = 16384              # bit 14 of the faults of the motor_macro: not ready (unconfigured, or the qenc calibrating)
+    FAULT_CALIBFAILED = 12288           # bits 12 + 13: the calibration of the qenc failed, or lasted too long
+    MM_READY_TIME = 75.0                # init: a motor_macro configured but calibrating is waited so long (amc.gtw: 70 s)
     RPC_QUEUE = 8
     RPC_GAP = 0.02
     ENABLE_SETTLE = 0.05
@@ -300,14 +305,19 @@ class Supervisor:
                     if self.pending & self.dev_pos and (not C.CHECK_ENABLE or (fb["has_sensor_position"] and
                             fb["sensor_position_flags"] & C.POS_VALID and fb["sensor_position_counter"] != self.pos0)):
                         okm |= self.dev_pos
-                    if self.pending & self.dev_macro and C.CHECK_ENABLE and \
-                            not (fb["has_motor_macro"] and fb["motor_macro_configured"] == C.MM_CONFIGURED):
+                    # the motor_macro: configured and ready. configured but not ready, w/out a calibration failed: it calibrates
+                    mmconf = fb["has_motor_macro"] and fb["motor_macro_configured"] == C.MM_CONFIGURED
+                    f = int(fb["motor_macro_faults"])
+                    mmwait = bool(self.pending & self.dev_macro) and C.CHECK_ENABLE and mmconf and \
+                        (f & C.FAULT_NOTREADY) != 0 and (f & C.FAULT_CALIBFAILED) == 0
+                    if self.pending & self.dev_macro and C.CHECK_ENABLE and not (mmconf and (f & C.FAULT_NOTREADY) == 0):
                         okm &= ~self.dev_macro
                     if okm == self.pending:
                         self.inited |= self.pending
                         self._queue(self.pending & self.dev_cube, cubeoff, True)    # checked: off until one of its modes
                         self.pending, self.state, self.result = 0, C.ST_IDLE, C.RES_DONE
-                    elif t - self.tdone >= C.CHECK_TIME:
+                    elif (t - self.tdone >= C.CHECK_TIME and (not mmwait or (self.pending & ~okm & ~self.dev_macro) != 0)) or \
+                            t - self.tdone >= C.MM_READY_TIME:
                         failed = self.pending & ~okm
                         self.inited |= okm
                         self.pending = 0

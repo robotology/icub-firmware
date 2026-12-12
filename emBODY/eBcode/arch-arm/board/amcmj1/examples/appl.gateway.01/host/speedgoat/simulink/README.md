@@ -138,7 +138,7 @@ subsystem.
 ```matlab
 cd <repo>/emBODY/eBcode/arch-arm/board/amcmj1/examples/appl.gateway.01/host/speedgoat/simulink
 sgact_setup
-test_golden; test_link; test_sgact_step; test_parity     % 29/29, 18/18, 14/14, 31000/31000 (also w/out Simulink, in Octave)
+test_golden; test_link; test_sgact_step; test_parity     % 29/29, 18/18, 14/14, 43000/43000 (also w/out Simulink, in Octave)
 build_sgact_lib
 build_sgact(true)              % sgact.slx: the new Controller (SUP-A, USER CONTROL, SUP-B); an older sgact.slx does not compile
 tg = sgact_deploy;

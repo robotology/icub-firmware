@@ -1,11 +1,13 @@
 #include "amcmj1_motdriver.h"
+#include "amcmj1_motlink.h"
 
 #include <cmath>
 
-// until the ICC w/ amc.mot exists, the gateway plays amc.mot: the control mode is applied at once and a simple model gives
-// current, velocity, position and pwm. set it to 0 when the ICC is wired: then the state comes only from onamcmot()
+// 0: the state comes from amc.mot over the ICC (onamcmot()). 1: the gateway plays amc.mot: the control mode is applied
+// at once and a simple model gives current, velocity, position and pwm (the host tests, or w/out amc.mot). the messages go
+// to the ICC in both cases
 #if !defined(AMCMJ1_MOTDRIVER_EMULATED)
-#define AMCMJ1_MOTDRIVER_EMULATED 1
+#define AMCMJ1_MOTDRIVER_EMULATED 0
 #endif
 
 namespace {
@@ -51,15 +53,23 @@ namespace {
 
     constexpr float clamp(float x, float lo, float hi) { return (x < lo) ? lo : ((x > hi) ? hi : x); }
 
+    // w/out the emulation the commands go to amc.mot: they need the ICC
+    bool linkdown()
+    {
+#if AMCMJ1_MOTDRIVER_EMULATED
+        return false;
+#else
+        return false == amcmj1::motlink::ok();
+#endif
+    }
 
-    // ---- the ICC w/ amc.mot: to do. each function will send the messages of amc.mot (8 bytes each), e.g. the pids as
-    //      SET_CURRENT_PID / SET_VELOCITY_PID, the setup as SET_CURRENT_LIMIT + SET_MOTOR_CONFIG, the mode as
-    //      SET_CONTROL_MODE, the setpoint as the periodic message of the target
 
-    void toamcmotpids(const MOTORpids &) {}
-    void toamcmotsetup(const MOTORsetup &) {}
-    void toamcmotmode(ControlMode) {}
-    void toamcmottarget(const MOTORtarget &) {}
+    // ---- the messages to amc.mot, over the ICC (amcmj1_motlink.h)
+
+    void toamcmotpids(const MOTORpids &p) { amcmj1::motlink::pids(p); }
+    void toamcmotsetup(const MOTORsetup &s) { amcmj1::motlink::setup(s); }
+    void toamcmotmode(ControlMode m) { amcmj1::motlink::mode(m); }
+    void toamcmottarget(const MOTORtarget &t) { amcmj1::motlink::target(t); }
 
 
     // ---- the emulation of amc.mot: first order responses, w/ the time constant tau. not a motor: just something that moves
@@ -112,6 +122,7 @@ namespace amcmj1::motdriver {
             case Result::fault:         return "macromotor: external fault";
             case Result::calibrating:   return "macromotor: qenc calibration in progress";
             case Result::calibrationfailed: return "macromotor: qenc calibration failed, send the setup again";
+            case Result::nolink:        return "macromotor: no ICC link w/ amc.mot (see IDmotorSTATE.faults bit 15)";
             default:                    return "macromotor: failed";
         }
     }
@@ -128,10 +139,20 @@ namespace amcmj1::motdriver {
         }
     }
 
+    bool init(bool iccpinged)
+    {
+        return amcmj1::motlink::init(iccpinged);
+    }
+
     Readiness readiness() { return data.readiness; }
 
     Result setpids(const MOTORpids &pids)
     {
+        if(linkdown())
+        {
+            data.status.refused++;
+            return Result::nolink;
+        }
         if(ControlMode::idle != data.mode)
         {
             data.status.refused++;
@@ -155,6 +176,11 @@ namespace amcmj1::motdriver {
 
     Result setsetup(const MOTORsetup &setup)
     {
+        if(linkdown())
+        {
+            data.status.refused++;
+            return Result::nolink;
+        }
         if(ControlMode::idle != data.mode)
         {
             data.status.refused++;
@@ -204,6 +230,11 @@ namespace amcmj1::motdriver {
         }
         if(ControlMode::idle != mode)
         {
+            if(linkdown())
+            {
+                data.status.refused++;
+                return Result::nolink;
+            }
             switch(data.readiness)
             {
                 case Readiness::ready:          break;
@@ -262,6 +293,22 @@ namespace amcmj1::motdriver {
 
     void tick(embot::core::Time now)
     {
+#if !AMCMJ1_MOTDRIVER_EMULATED
+        // the link w/ amc.mot works again after an error: amc.mot may have been reset (e.g. by the debugger), so its config
+        // is unknown. the gateway forgets it: unconfigured and idle, and amc.mot gets idle. the host gives pids and setup again
+        if(true == amcmj1::motlink::tick(now))
+        {
+            data.configured = 0;
+            data.state.configured = 0;
+            data.readiness = Readiness::unconfigured;
+            data.mode = ControlMode::idle;
+            data.hastarget = false;
+            data.hasstate = false;
+            data.qencseen = false;
+            data.qenctimeout = false;
+            toamcmotmode(ControlMode::idle);
+        }
+#endif
         if((ControlMode::idle != data.mode) && ((now - data.lasttarget) > mot::watchdog))
         {
             data.status.watchdogs++;
@@ -357,6 +404,10 @@ namespace amcmj1::motdriver {
         if(Readiness::ready != data.readiness)
         {
             s.faults |= faults::notready;
+        }
+        if(linkdown())
+        {
+            s.faults |= faults::nolink;
         }
         return s;
     }

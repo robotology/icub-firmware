@@ -39,6 +39,8 @@ function c = sgact_const()
     c.CM_IDLE = 0; c.CM_CURRENT = 6; c.CM_SPEEDVOLTAGE = 10; c.CM_OPENLOOP = 80; c.CM_HWFAULT = 160;   % control modes of amc.mot
     c.FAULT_EXTERNAL = 128;         % bit 7 of the faults of the motor_macro: the external fault button is pressed
     c.MM_CONFIGURED = 3;            % bit 0 pids, bit 1 setup: what amc.gtw gave to amc.mot
+    c.FAULT_NOTREADY = 16384;       % bit 14 of the faults of the motor_macro: not ready (unconfigured, or the qenc calibrating)
+    c.FAULT_CALIBFAILED = 12288;    % bits 12 + 13: the calibration of the qenc failed, or lasted too long
     c.MIT_FRAME_SIZE = 44;          % header + a ROP of 4 + 24 bytes (MIT)
     c.TARGET_FRAME_SIZE = 32;       % header + a ROP of 4 + 12 bytes (target of the motor_macro)
     c.CMD_FRAME_MAX = 60;           % header + MIT (28) and target (16): the width of the UDP Send of the commands
@@ -55,7 +57,9 @@ function c = sgact_const()
     c.ENABLE_SETTLE = 0.05;         % [s] after the last enable before the devices are checked
     c.CHECK_ENABLE = true;          % init: check on the state frame that the devices really started
     c.CHECK_TIME = 1.0;             % [s] to see it: sensor_torque counter moves (else err 2), motor_cubemars status 1 or 2 (else err 1),
-                                    % motor_macro configured (else err 5); and the control mode of a mode of the motor_macro (else err 5)
+                                    % motor_macro configured and ready (else err 5); and the control mode of a mode of the motor_macro (else err 5)
+    c.MM_READY_TIME = 75.0;         % [s] init: the motor_macro configured but calibrating its qenc is waited so long (amc.gtw gives up
+                                    % after 70 s: mot::qenctimeout); a calibration failed ends the wait at once (err 5)
     c.RPC_QUEUE = 8;                % rpc operations that can wait
     c.AMCGTW_TIMEOUT = 1.0;         % [s] w/out a state frame while something is initialised or running: err 4
     c.STOP_RAMP = 0.5;              % [s] the ramp down of velocity and ramp at stop

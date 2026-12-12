@@ -21,6 +21,7 @@
 #include "embot_svc_theLEDmanager.h"
 #include "embot_hw_led.h"
 #include <cstdint>
+#include <cmath>
 
 namespace tether = embot::svc::tether;
 
@@ -43,6 +44,7 @@ namespace tether = embot::svc::tether;
 //        Speedgoat gave on its sockets, written by the gateway thread
 //      - one of the position sensor (amcmj1_posdriver.h): POSstate, RO
 //      - the MIT of the bench (CUBEmit), RO: written by OPcubeMIT
+//      - the bench of the macromotor: MOTORrequest, MOTORreply, MOTORtarget, RO (see OPmotorPIDS ... OPmotorTARGET)
 
 namespace amcmj1::vars {
 
@@ -75,6 +77,9 @@ namespace amcmj1::vars {
         gateway::GWstats gwstats {};
         gateway::GWload gwload {};
         cube::CUBEmit cubebench {};
+        mot::MOTORrequest motorrequest {};
+        mot::MOTORreply motorreply {};
+        mot::MOTORtarget motorbench {};
 
     } // namespace
 
@@ -190,6 +195,30 @@ namespace amcmj1::vars {
     {
         TETHER_FIELD(mot::MOTORstatus, targets), TETHER_FIELD(mot::MOTORstatus, rejected), TETHER_FIELD(mot::MOTORstatus, watchdogs),
         TETHER_FIELD(mot::MOTORstatus, modes), TETHER_FIELD(mot::MOTORstatus, refused)
+    };
+
+    constexpr tether::Field motorrequestfields[]
+    {
+        TETHER_FIELD(mot::MOTORrequest, seq), TETHER_FIELD(mot::MOTORrequest, op), TETHER_FIELD(mot::MOTORrequest, mode),
+        TETHER_FIELD(mot::MOTORrequest, reserved),
+        TETHER_FIELD(mot::MOTORrequest, curkp), TETHER_FIELD(mot::MOTORrequest, curki), TETHER_FIELD(mot::MOTORrequest, curkd),
+        TETHER_FIELD(mot::MOTORrequest, velkp), TETHER_FIELD(mot::MOTORrequest, velki), TETHER_FIELD(mot::MOTORrequest, velkd),
+        TETHER_FIELD(mot::MOTORrequest, nominal), TETHER_FIELD(mot::MOTORrequest, peak), TETHER_FIELD(mot::MOTORrequest, overload),
+        TETHER_FIELD(mot::MOTORrequest, flags), TETHER_FIELD(mot::MOTORrequest, poles), TETHER_FIELD(mot::MOTORrequest, entlr),
+        TETHER_FIELD(mot::MOTORrequest, reserved2), TETHER_FIELD(mot::MOTORrequest, rotencres), TETHER_FIELD(mot::MOTORrequest, rotindexoff)
+    };
+
+    constexpr tether::Field motorreplyfields[]
+    {
+        TETHER_FIELD(mot::MOTORreply, seq), TETHER_FIELD(mot::MOTORreply, op), TETHER_FIELD(mot::MOTORreply, done),
+        TETHER_FIELD(mot::MOTORreply, outcome), TETHER_FIELD(mot::MOTORreply, reserved)
+    };
+
+    // the argument of OPmotorTARGET: the same of MOTORtarget, w/out seq (the operation increments it). reserved is not
+    // described: the host sees it as padding and does not have to give it
+    constexpr tether::Field targetcmdfields[]
+    {
+        TETHER_FIELD(mot::TargetCmd, value), TETHER_FIELD(mot::TargetCmd, mode)
     };
 
     constexpr tether::Field posstatefields[]
@@ -340,6 +369,11 @@ namespace amcmj1::vars {
         tether::variable(vPosState,    posstate,     tether::Access::RO, "IDposSTATE",    posstatefields),
         // the MIT of the bench: written by OPcubeMIT, which increments seq. the gateway thread sends it again every cfg.repeatms
         tether::variable(vCubeBench,   cubebench,    tether::Access::RO, "IDcubeBENCH",   cubemitfields),
+        // the bench of the macromotor: the request of OPmotorPIDS / OPmotorSETUP / OPmotorMODE, its outcome (written by the gateway
+        // thread), and the setpoint of OPmotorTARGET
+        tether::variable(vMotorRequest, motorrequest, tether::Access::RO, "IDmotorREQUEST", motorrequestfields),
+        tether::variable(vMotorReply,  motorreply,   tether::Access::RO, "IDmotorREPLY",  motorreplyfields),
+        tether::variable(vMotorBench,  motorbench,   tether::Access::RO, "IDmotorBENCH",  motortargetfields),
     };
 
 } // namespace amcmj1::vars
@@ -589,6 +623,89 @@ namespace amcmj1::ops {
         return signalctrl(gateway::evtCUBElimits, result);
     }
 
+    // ---- the bench of the macromotor. the macromotor belongs to the gateway thread (amcmj1_motdriver.h): the operations below
+    //      only leave a request (IDmotorREQUEST) or a setpoint (IDmotorBENCH) and wake the gateway thread. the commands socket
+    //      and the bench never mix: while command frames arrive (the Speedgoat) the operations are refused
+
+    // the same window of the watchdog of the macromotor: a command frame in the last mot::watchdog means the Speedgoat drives it
+    bool motorcommandsinuse()
+    {
+        return gateway::commandsrecent(embot::core::now(), static_cast<uint32_t>(mot::watchdog / embot::core::time1millisec));
+    }
+
+    // a request for the gateway thread: refused while the previous one is pending. the ack carries its seq: the outcome goes
+    // in IDmotorREPLY w/ the same seq
+    template<typename F>
+    bool motorrequest(uint8_t op, F fill, tether::ResultOf<uint32_t> &result)
+    {
+        if(true == motorcommandsinuse())
+        {
+            return result.fail("commands socket in use (Speedgoat)");
+        }
+        mot::MOTORrequest req {};
+        mot::MOTORreply rep {};
+        shared().read(vars::vMotorRequest, req);
+        shared().read(vars::vMotorReply, rep);
+        if((0 != req.seq) && (req.seq != rep.seq))
+        {
+            return result.fail("busy: previous request pending");
+        }
+        uint32_t seq {0};
+        shared().update(vars::vMotorRequest, [op, &fill, &seq](mot::MOTORrequest &r)
+        {
+            r.seq++;
+            r.op = op;
+            fill(r);
+            seq = r.seq;
+        }, tether::Origin::local);
+        if(false == gateway::signal(gateway::evtMOTrequest))
+        {
+            return result.fail("gateway thread not running");
+        }
+        return result.set(seq);
+    }
+
+    // run[+ack]<OPmotorPIDS, {curkp=8, curki=2, curkd=0, velkp=0.5, velki=0.1, velkd=0}>   ->   ack<OPmotorPIDS, run, seq=..>
+    // then IDmotorREPLY w/ that seq tells the outcome (only in idle)
+    bool motorPIDS(const mot::MOTORpids &pids, tether::ResultOf<uint32_t> &result)
+    {
+        return motorrequest(gateway::ids::OPmotorPIDS, [&pids](mot::MOTORrequest &r) { r.load(pids); }, result);
+    }
+
+    // run[+ack]<OPmotorSETUP, {nominal=1, peak=2, overload=3, flags=1, poles=7, entlr=0, reserved=0, rotencres=4096, rotindexoff=27}>
+    // then IDmotorREPLY. w/ the quad encoder the calibration follows: see the bits of IDmotorSTATE.faults
+    bool motorSETUP(const mot::MOTORsetup &setup, tether::ResultOf<uint32_t> &result)
+    {
+        return motorrequest(gateway::ids::OPmotorSETUP, [&setup](mot::MOTORrequest &r) { r.load(setup); }, result);
+    }
+
+    // run[+ack]<OPmotorMODE, 10>   ->   0x0A speedvoltage. 0x00 idle, 0x06 current, 0x50 openloop. then IDmotorREPLY
+    bool motorMODE(const mot::ControlMode &mode, tether::ResultOf<uint32_t> &result)
+    {
+        return motorrequest(gateway::ids::OPmotorMODE, [mode](mot::MOTORrequest &r) { r.mode = mode; }, result);
+    }
+
+    // the setpoint of the bench: the gateway thread uses it as the target of a command packet. the watchdog of the macromotor
+    // wants one every mot::watchdog: run it again before. IDmotorBENCH shows it, IDmotorTARGET too once it is used
+    // run[+ack]<OPmotorTARGET, {value=90, mode=10}>      90 deg/s in speedvoltage
+    bool motorTARGET(const mot::TargetCmd &cmd, tether::Result &result)
+    {
+        if(false == std::isfinite(cmd.value))
+        {
+            return result.fail("value not finite");
+        }
+        if(true == motorcommandsinuse())
+        {
+            return result.fail("commands socket in use (Speedgoat)");
+        }
+        shared().update(vars::vMotorBench, [&cmd](mot::MOTORtarget &t)
+        {
+            t.value = cmd.value; t.mode = cmd.mode;
+            t.seq++;
+        }, tether::Origin::local);
+        return signalctrl(gateway::evtMOTtarget, result);
+    }
+
     // getUptime() has no argument and gives back a result: bool f(tether::ResultOf<R> &)
     // result.set() puts the value in the ack. it does not use shared data
     // run[+ack]<OPgetUptime>   ->   ack<OPgetUptime, run, seconds=1234>
@@ -791,6 +908,10 @@ namespace amcmj1::ops {
    OPpaxENABLE    no argument
    OPpaxDISABLE   no argument
    OPcubeMIT      argument: struct cube::MitCmd {kp, kd, pos, vel, torque} -> fields vars::mitcmdfields
+   OPmotorPIDS    argument: struct mot::MOTORpids -> fields vars::motorpidsfields, gives back the seq of the request
+   OPmotorSETUP   argument: struct mot::MOTORsetup -> fields vars::motorsetupfields, gives back the seq of the request
+   OPmotorMODE    argument: enum mot::ControlMode "mode", gives back the seq of the request
+   OPmotorTARGET  argument: struct mot::TargetCmd {value, mode} -> fields vars::targetcmdfields
    
 #endif
 
@@ -818,8 +939,12 @@ namespace amcmj1::ops {
         tether::operation<cubeLIMITS>(0xD3, "OPcubeLIMITS", vars::gwlimitsfields),
         tether::operation<paxENABLE>(0xD4, "OPpaxENABLE"),
         tether::operation<paxDISABLE>(0xD5, "OPpaxDISABLE"),
-        // 0xD6 ... 0xD9 are served only on the rpc socket of the gateway (5002): see dictionary.amcmj1.h
+        // 0xD6 ... 0xD8: also on the rpc socket of the gateway (5002). 0xD9 (OPgwFAULT) only there: see dictionary.amcmj1.h
+        tether::operation<motorPIDS>(gateway::ids::OPmotorPIDS, "OPmotorPIDS", vars::motorpidsfields).returns("seq"),
+        tether::operation<motorSETUP>(gateway::ids::OPmotorSETUP, "OPmotorSETUP", vars::motorsetupfields).returns("seq"),
+        tether::operation<motorMODE>(gateway::ids::OPmotorMODE, "OPmotorMODE", "mode").returns("seq"),
         tether::operation<cubeMIT>(0xDA, "OPcubeMIT", vars::mitcmdfields),
+        tether::operation<motorTARGET>(gateway::ids::OPmotorTARGET, "OPmotorTARGET", vars::targetcmdfields),
     };
 
 } // namespace amcmj1::ops
