@@ -7,6 +7,7 @@ where to start: `embot/svc/README.md`.
 host/
 ├── shared/       the codecs of the links and the reader of sgact_panel.toml, imported by the tools below
 ├── tether/       dictionary.toml of amc.gtw, for embot-tether (embot/svc/host/tether): rpc 6666, stream 7777
+├── macromotor/   macromotor_panel.py: the bench of the macromotor (amc.mot) w/ TETHER rpc only
 ├── emul/         emulators of the devices on the CAN of the amcmj1 (Vector interface)            -> Windows
 │   ├── cubemars/     CubeMars AK70-9: emulator, viewer, bench panel (TETHER rpc, or a CAN master)
 │   └── paxini/       PaXini PX3Q: emulator, panel (TETHER rpc, or a CAN master or listener)
@@ -26,10 +27,12 @@ Who talks to whom:
   embot-tether   --rpc 6666 / stream 7777 (diagnostics, any time)------------------------------------->
   cubemars_panel.py --rpc 6666 (bench: OPcubeENABLE, OPcubeSERVO, OPcubeMIT ...)----------------------->
   px3q_panel.py     --rpc 6666 (OPpaxENABLE, OPpaxINIT, IDpaxSTATUS, IDpaxTORQUE)-------------------------->
+  macromotor_panel.py --rpc 6666 (OPmotorSETUP, OPmotorPIDS, OPmotorMODE, OPmotorTARGET, IDmotorSTATE)------>
 ```
 
-The bench panels (CubeMars, PX3Q) use only the rpc of TETHER: the commands socket 5001 belongs to the Speedgoat, and amc.gtw
-refuses the setpoints of the bench of the CubeMars (OPcubeMIT, OPcubeSERVO) while command frames arrive.
+The bench panels (CubeMars, PX3Q, macromotor) use only the rpc of TETHER: the commands socket 5001 belongs to the Speedgoat,
+and amc.gtw refuses the setpoints of the bench of the CubeMars (OPcubeMIT, OPcubeSERVO) and the bench of the macromotor
+(OPmotorPIDS, OPmotorSETUP, OPmotorMODE, OPmotorTARGET) while command frames arrive.
 
 The codec of the ROP protocol (v6), `ropcodec.py`, and the client of TETHER for programs, `tetherclient.py`, are not here:
 they are in `embot/svc/host/tether` w/ `tether.py`, the host of the service. `amc_gtw.py` (ROP v6 frames of the Speedgoat

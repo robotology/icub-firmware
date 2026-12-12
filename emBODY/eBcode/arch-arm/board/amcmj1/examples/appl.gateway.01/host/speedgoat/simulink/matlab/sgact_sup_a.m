@@ -9,8 +9,10 @@ function [run, cmd, sup] = sgact_sup_a(fb, req, done, t)
 %   requests (each one independent, none triggers another; one is executed when req.id changes):
 %     init(devices)    from idle: enable the devices not yet initialised (sensor_torque, then motor_cubemars, then the motor_macro,
 %                      which gets the config of the request: OPmotorPIDS, OPmotorSETUP), then check them on the state
-%                      frame (sensor_torque counter moves, motor_cubemars status 1 or 2, motor_macro configured,
-%                      sensor_position valid and its counter moves; it has no rpc).
+%                      frame (sensor_torque counter moves, motor_cubemars status 1 or 2, motor_macro configured and
+%                      ready, sensor_position valid and its counter moves; it has no rpc). the motor_macro w/ the qenc
+%                      calibrates it first: while it is configured and calibrating, the init waits up to MM_READY_TIME
+%                      (the other devices still CHECK_TIME); a calibration failed: err 5 at once.
 %                      ok: they are initialised, and the motor_cubemars is disabled again (OPcubeDISABLE): it is enabled
 %                      only while one of its modes runs. not ok: err 1 / 2 / 5 / 7, the failed ones are disabled again
 %     deinit(devices)  from idle: disable them (motor_cubemars, then sensor_torque, then the motor_macro goes idle)
@@ -211,8 +213,12 @@ function [run, cmd, sup] = sgact_sup_a(fb, req, done, t)
             end
             if t - tdone >= c.ENABLE_SETTLE
                 okm = 0;
+                % the motor_macro: configured and ready. configured but not ready, w/out a calibration failed: it calibrates
+                mmconf = fb.has_motor_macro && fb.motor_macro_configured == c.MM_CONFIGURED;
+                mmwait = bitand(pending, s.DEV_MOTOR_MACRO) ~= 0 && c.CHECK_ENABLE && mmconf && ...
+                         bitand(fb.motor_macro_faults, c.FAULT_NOTREADY) ~= 0 && bitand(fb.motor_macro_faults, c.FAULT_CALIBFAILED) == 0;
                 if bitand(pending, s.DEV_MOTOR_MACRO) ~= 0 && (~c.CHECK_ENABLE || ...
-                        (fb.has_motor_macro && fb.motor_macro_configured == c.MM_CONFIGURED))
+                        (mmconf && bitand(fb.motor_macro_faults, c.FAULT_NOTREADY) == 0))
                     okm = okm + s.DEV_MOTOR_MACRO;
                 end
                 if bitand(pending, s.DEV_MOTOR_CUBEMARS) ~= 0 && (~c.CHECK_ENABLE || ...
@@ -231,7 +237,8 @@ function [run, cmd, sup] = sgact_sup_a(fb, req, done, t)
                     [rq, ra, rn, ri] = queue_ops(rq, ra, rn, ri, bitand(pending, s.DEV_MOTOR_CUBEMARS), cubeoff, true, c.RPC_QUEUE);
                     pending = 0;
                     state = c.ST_IDLE; result = c.RES_DONE;
-                elseif t - tdone >= c.CHECK_TIME
+                elseif (t - tdone >= c.CHECK_TIME && (~mmwait || (pending - okm) ~= bitand(pending - okm, s.DEV_MOTOR_MACRO))) || ...
+                        t - tdone >= c.MM_READY_TIME
                     failed = pending - okm;
                     inited = bitor(inited, okm); pending = 0;
                     if bitand(failed, s.DEV_MOTOR_CUBEMARS) ~= 0

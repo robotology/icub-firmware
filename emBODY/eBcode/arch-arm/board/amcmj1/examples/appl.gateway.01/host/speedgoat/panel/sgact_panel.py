@@ -38,6 +38,32 @@ STATE_COLOR = {0: "#555555", 1: "#b8860b", 2: "#b8860b", 3: "#1a7f37", 4: "#b886
 SERIES_COLORS = ("#1f5fbf", "#d62728", "#2ca02c", "#8a2be2", "#b5651d", "#17becf")
 
 
+# the flags of the motor config (SET_MOTOR_CONFIG, amcmj1_motdriver.h mot::flags) chosen in the panel: the rotor sensors
+FLAG_BITS = {"hall": 0x02, "qenc": 0x01, "index": 0x08}
+FLAG_SENSORS = 0x0B
+MMCFG_FLAGS = sgact_spec.MMCFG_NAMES.index("motor.flags")
+
+
+def macro_readiness(faults, configured):
+    """the bits 8-15 of the faults of the motor_macro, set by amc.gtw (amcmj1_motdriver.h, mot::faults), as text"""
+    f = int(faults)
+    out = []
+    if f & (1 << 15):
+        out.append("NO ICC LINK w/ amc.mot")
+    if f & (1 << 8):
+        out.append("stale")
+    if f & (1 << 12):
+        out.append("qenc calibration FAILED: init again")
+    elif f & (1 << 13):
+        out.append("qenc calibration TIMEOUT: init again")
+    elif configured == 3 and f & (1 << 14):
+        kind = {1: "offset search", 2: "index homing"}.get((f >> 10) & 0x3, "")
+        out.append(f"calibrating the qenc{(' (' + kind + ')') if kind else ''}: not ready")
+    elif configured == 3:
+        out.append("ready")
+    return "".join(", " + o for o in out)
+
+
 class Trace(tk.Canvas):
     """a strip chart of the last seconds, one or more series on the same scale"""
 
@@ -158,12 +184,17 @@ class Panel:
             for k, name in enumerate(sgact_spec.MMCFG_NAMES):
                 sec, key = name.split(".")
                 short = {"current_pid": "cur", "velocity_pid": "vel", "current_limits": "I", "motor": ""}[sec]
-                ttk.Label(cf, text=f"{short} {key}".strip()).grid(row=k // 5, column=2 * (k % 5), sticky="e", padx=(6, 1))
                 v = tk.StringVar(value=f"{spec.mmcfg[k]:g}")
-                e = ttk.Entry(cf, textvariable=v, width=7)
-                e.grid(row=k // 5, column=2 * (k % 5) + 1, sticky="w")
-                e.bind("<Return>", lambda _e: self.send_mmcfg())
-                e.bind("<FocusOut>", lambda _e: self.send_mmcfg())
+                if k == MMCFG_FLAGS:
+                    # the flags are not typed: the rotor sensors are chosen (see the flags of SET_MOTOR_CONFIG)
+                    e = ttk.Entry(cf, textvariable=v)       # not shown: it keeps the number that goes in the CTL
+                    self.mmsensors = self.sensor_widgets(cf, k // 5, 2 * (k % 5), v)
+                else:
+                    ttk.Label(cf, text=f"{short} {key}".strip()).grid(row=k // 5, column=2 * (k % 5), sticky="e", padx=(6, 1))
+                    e = ttk.Entry(cf, textvariable=v, width=7)
+                    e.grid(row=k // 5, column=2 * (k % 5) + 1, sticky="w")
+                    e.bind("<Return>", lambda _e: self.send_mmcfg())
+                    e.bind("<FocusOut>", lambda _e: self.send_mmcfg())
                 self.mmvars.append(v)
                 self.mmentries.append(e)
             ttk.Button(cf, text="TOML values", command=self.reset_mmcfg).grid(row=2, column=8, columnspan=2, sticky="e")
@@ -259,6 +290,46 @@ class Panel:
         self.cftoggle.config(text="motor_macro config " + ("\u25be" if self.cfopen else "\u25b8"))
 
     # ---- the config of the motor_macro
+    def sensor_widgets(self, parent, row, col, flagsvar):
+        """hall, qenc, index instead of the number of the flags. hall and qenc exclude each other, index needs qenc.
+        the other bits of the flags (tsens, speedqe, verbose) stay as in the TOML"""
+        fr = ttk.Frame(parent)
+        fr.grid(row=row, column=col, columnspan=2, sticky="w", padx=(6, 0))
+        sv = {n: tk.BooleanVar(value=False) for n in FLAG_BITS}
+
+        def apply(changed):
+            if changed == "hall" and sv["hall"].get():
+                sv["qenc"].set(False)
+            if changed == "qenc" and sv["qenc"].get():
+                sv["hall"].set(False)
+            if not sv["qenc"].get():
+                sv["index"].set(False)
+            boxes["index"].state(["!disabled"] if sv["qenc"].get() else ["disabled"])
+            f = int(float(flagsvar.get())) & ~FLAG_SENSORS
+            f |= sum(b for n, b in FLAG_BITS.items() if sv[n].get())
+            flagsvar.set(f"{f}")
+            self.send_mmcfg()
+
+        boxes = {}
+        for n in FLAG_BITS:
+            boxes[n] = ttk.Checkbutton(fr, text=n, variable=sv[n], command=lambda n=n: apply(n))
+            boxes[n].pack(side="left")
+
+        def load(value):
+            """the flags of the TOML. hall and qenc together cannot be: qenc wins (hall off), and the number is fixed"""
+            f = int(float(value))
+            for n, b in FLAG_BITS.items():
+                sv[n].set(bool(f & b))
+            if sv["hall"].get() and sv["qenc"].get():
+                sv["hall"].set(False)
+            if not sv["qenc"].get():
+                sv["index"].set(False)
+            boxes["index"].state(["!disabled"] if sv["qenc"].get() else ["disabled"])
+            flagsvar.set(f"{(f & ~FLAG_SENSORS) | sum(b for n, b in FLAG_BITS.items() if sv[n].get())}")
+
+        load(flagsvar.get())
+        return load
+
     def mmcfg(self):
         """the 14 numbers of the fields, or None (the wrong fields go red)"""
         vals, good = [], True
@@ -286,6 +357,7 @@ class Panel:
     def reset_mmcfg(self):
         for v, x in zip(self.mmvars, self.spec.mmcfg):
             v.set(f"{x:g}")
+        self.mmsensors(self.spec.mmcfg[MMCFG_FLAGS])
         self.send_mmcfg()
 
     # ---- the mode and its parameters
@@ -423,6 +495,7 @@ class Panel:
             r["motor_macro"].set(f"{sgctl.CONTROLMODE_NAMES.get(st.motor_macro_mode, hex(st.motor_macro_mode))}, {conf}"
                                 f"{', EMULATED by amc.gtw' if st.motor_macro_emulated else ''}"
                                 f"{', EXTERNAL FAULT' if st.motor_macro_faults & sgctl.FAULT_EXTERNAL else ''}"
+                                f"{macro_readiness(st.motor_macro_faults, st.motor_macro_configured)}"
                                 f"{', amc.gtw holds EXTFAULT' if st.gw_extfault else ''}")
             pf = st.sensor_position_flags
             r[self.k_pos].set(f"{st.sensor_position_pos * af:+.3f}  #{st.sensor_position_counter}" +

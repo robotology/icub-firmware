@@ -130,7 +130,8 @@ namespace embot::app::bldc::mbd::interface::mock::emulator {
     {
         // the external fault. true: as the model, when it is pressed the motors go to HwFaultCM (and a calibration
         // in progress is aborted); they leave it w/ a request of idle once the fault is released. false: it is not
-        // considered (e.g. on a bench w/out the fault cable). the STATUS still tells it, as IO2 adds it from get_fault()
+        // considered at all (e.g. on a bench w/out the fault cable): not by the mock, and the STATUS does not tell it
+        // (init() calls IO2::set_usefault(useexternalfault))
         bool useexternalfault {true};
 
         // when the feedback (FOC and STATUS messages) is sent: see Emission
@@ -168,7 +169,7 @@ namespace embot::app::bldc::mbd::interface::mock::emulator {
     // the configuration in use. dt is 1 ms because embot::app::bldc::mbd::interface::tick() is called every 1 ms
     constexpr Config config
     {
-        true,       // useexternalfault
+        false,       // useexternalfault
         Emission::asmodel,  // emission
         0.001f,     // dt [s]
         1000.0f,    // vmax [deg/s]
@@ -789,7 +790,9 @@ namespace embot::app::bldc::mbd::interface::mock {
     void init(embot::app::bldc::mbd::interface::IO2 *io2)
     {        
         _thembddata.load(io2);
-        _thembddata.clear();        
+        _thembddata.clear();
+        // the external fault: see Config::useexternalfault
+        io2->set_usefault(emulator::config.useexternalfault);
     }
     
     

@@ -11,9 +11,9 @@
 // the rules here are the same of amc.mot: a control mode other than idle is accepted only after the pids and the setup,
 // and the setpoint is used only if it is for the active control mode. no setpoint for watchdogms -> idle ("no news = stop").
 //
-// the ICC is not here yet: the functions toamcmot*() of amcmj1_motdriver.cpp are the place where the messages for amc.mot
-// will be sent, and onamcmot() is the one where the state from amc.mot will arrive. until then, w/ AMCMJ1_MOTDRIVER_EMULATED
-// (in amcmj1_motdriver.cpp) the gateway plays amc.mot w/ a simple model, so that the Speedgoat side can be tested.
+// the messages to amc.mot go over the ICC through amcmj1_motlink.h (toamcmot*() in amcmj1_motdriver.cpp), and the state
+// of amc.mot arrives from there to onamcmot(). w/ AMCMJ1_MOTDRIVER_EMULATED = 1 (in amcmj1_motdriver.cpp) the gateway
+// instead plays amc.mot w/ a simple model, so that the Speedgoat side can be tested w/out amc.mot (the host tests).
 
 #pragma once
 
@@ -29,7 +29,8 @@ namespace amcmj1::mot {
         current = 0x06,                     // the setpoint is a current [A]
         speedvoltage = 0x0A,                // the setpoint is a velocity [deg/s]
         openloop = 0x50,                    // the setpoint is a voltage, as pwm [%] in [-100, 100]
-        hwfault = 0xA0                      // only reported by amc.mot: it cannot be asked
+        hwfault = 0xA0,                     // only reported by amc.mot: it cannot be asked
+        notconfigured = 0xB0                // only reported by amc.mot (before the current limits): it cannot be asked
     };
 
     constexpr bool askable(ControlMode m)
@@ -49,6 +50,10 @@ namespace amcmj1::mot {
 
     // the bits of MOTORstate::faults that the gateway looks at (the mask of amc.mot has 32 bits)
     namespace faults {
+        // from amc.mot (embot::prot::can::motor::board::mbd::MotorFaultState): its bits 0-7 are kept, the others are the
+        // ones of the gateway
+        constexpr uint32_t amcmotmask {0x000000FFu};
+        constexpr uint32_t overcurrent {1u << 4};   // the current went beyond its limit
         constexpr uint32_t externalfault {1u << 7}; // the external fault button is pressed
         // set by the gateway, not by amc.mot (bit 8 is unused in the fault mask of amc.mot): no state from amc.mot for
         // mot::stalestate, so the other fields of MOTORstate are old. never set w/ the emulation
@@ -65,6 +70,9 @@ namespace amcmj1::mot {
         // set by the gateway: the macromotor cannot take a control mode other than idle yet, see motdriver::Readiness.
         // the host waits for it to go to 0 (w/ configured == configuredALL) before it asks a control mode
         constexpr uint32_t notready {1u << 14};
+        // set by the gateway: the ICC w/ amc.mot is in error (no ping at startup, or a flush not acked in time), see
+        // motlink::error(). nothing goes to amc.mot any more and the other fields of MOTORstate are old
+        constexpr uint32_t nolink {1u << 15};
     }
 
     // from Message_STATUS::quadencoderstate of amc.mot, w/ the layout of embot::prot::can::motor::board::mbd::QEstate
@@ -115,6 +123,8 @@ namespace amcmj1::mot {
 
     // the setpoint, carried by the command packets: set<IDmotorTARGET, MOTORtarget>. value is in the unit of mode. it is
     // used only if mode is the active control mode. seq is incremented by the sender at every packet
+    // NOTE: w/ ControlMode::speedvoltage amc.mot receives value truncated toward zero to a multiple of ~5.49 deg/s (180 -> 175.78, 5 -> 0)
+    // see amcmj1_motlink.h and doc/AMCMOT_ICC_LINK.md
     struct MOTORtarget
     {
         float value {0.0f};                 // current [A], speedvoltage [deg/s], openloop [%]
@@ -130,7 +140,7 @@ namespace amcmj1::mot {
     struct MOTORstate
     {
         float current {0.0f};               // A
-        float velocity {0.0f};              // deg/s
+        float velocity {0.0f};              // deg/s. from amc.mot it is a multiple of ~5.49 deg/s (FOC message)
         float position {0.0f};              // deg
         float pwm {0.0f};                   // applied pwm [%]
         uint32_t faults {0};                // the fault mask of amc.mot: see mot::faults
@@ -179,9 +189,93 @@ namespace amcmj1::mot {
     // calibrated unless amc.mot has already shown the calibration (amc.mot tells it from the motor config on)
     constexpr embot::core::relTime qencsettle {10 * embot::core::time1millisec};
 
+    // ---- the bench of TETHER (dictionary.amcmj1.cpp): OPmotorPIDS, OPmotorSETUP, OPmotorMODE and OPmotorTARGET. the operations run
+    //      in the rpc thread of TETHER, the macromotor belongs to tGATEWAY: an operation only leaves a request, and tGATEWAY
+    //      carries it out and tells the outcome in MOTORreply
+
+    // the argument of OPmotorTARGET: the setpoint of the bench, w/out seq (the operation increments it)
+    struct TargetCmd
+    {
+        float value {0.0f};                 // in the unit of mode, as MOTORtarget::value
+        ControlMode mode {ControlMode::idle};
+        uint8_t reserved[3] {0, 0, 0};
+
+        constexpr TargetCmd() = default;
+        constexpr explicit TargetCmd(float v, ControlMode m) : value(v), mode(m), reserved{0, 0, 0} {}
+    };
+
+    // the variable IDmotorREQUEST: the last request of OPmotorPIDS, OPmotorSETUP or OPmotorMODE, w/ its argument. written by the
+    // operation, read by tGATEWAY. a request is pending while seq differs from MOTORreply::seq
+    // the fields are flat (TETHER describes a variable field by field, w/out nested structs): pids() and setup() rebuild them
+    struct MOTORrequest
+    {
+        uint32_t seq {0};                   // incremented by every request
+        uint8_t op {0};                     // the ID of the operation: OPmotorPIDS 0xD6, OPmotorSETUP 0xD7, OPmotorMODE 0xD8
+        ControlMode mode {ControlMode::idle};   // the argument of OPmotorMODE
+        uint8_t reserved[2] {0, 0};
+        // the argument of OPmotorPIDS, as MOTORpids
+        float curkp {0.0f};
+        float curki {0.0f};
+        float curkd {0.0f};
+        float velkp {0.0f};
+        float velki {0.0f};
+        float velkd {0.0f};
+        // the argument of OPmotorSETUP, as MOTORsetup
+        float nominal {0.0f};
+        float peak {0.0f};
+        float overload {0.0f};
+        uint8_t flags {0};
+        uint8_t poles {0};
+        uint8_t entlr {0};
+        uint8_t reserved2 {0};
+        int16_t rotencres {0};
+        int16_t rotindexoff {0};
+
+        constexpr MOTORrequest() = default;
+
+        constexpr MOTORpids pids() const { return MOTORpids {curkp, curki, curkd, velkp, velki, velkd}; }
+        constexpr MOTORsetup setup() const { return MOTORsetup {nominal, peak, overload, flags, poles, entlr, rotencres, rotindexoff}; }
+
+        constexpr void load(const MOTORpids &p)
+        {
+            curkp = p.curkp; curki = p.curki; curkd = p.curkd; velkp = p.velkp; velki = p.velki; velkd = p.velkd;
+        }
+
+        constexpr void load(const MOTORsetup &s)
+        {
+            nominal = s.nominal; peak = s.peak; overload = s.overload; flags = s.flags; poles = s.poles; entlr = s.entlr;
+            rotencres = s.rotencres; rotindexoff = s.rotindexoff;
+        }
+    };
+
+    // the outcome of a request of the bench, beyond motdriver::Result
+    enum class Outcome : uint8_t
+    {
+        ok = 0, notidle = 1, notconfigured = 2, badvalue = 3, fault = 4, calibrating = 5, calibrationfailed = 6, nolink = 7,   // = motdriver::Result
+        extfault = 0xF0,                    // the EXTFAULT of the gateway (OPgwFAULT): only idle
+        commandsinuse = 0xF1,               // command frames arrive from the Speedgoat: the bench is refused
+        none = 0xFF                         // no request yet
+    };
+
+    // the variable IDmotorREPLY: the outcome of the last request, carried out by tGATEWAY. the host waits for seq to be the one
+    // that the ack of the operation gave back
+    struct MOTORreply
+    {
+        uint32_t seq {0};                   // the seq of the request carried out
+        uint8_t op {0};                     // its operation
+        uint8_t done {0};                   // 1: carried out, 0: refused (see outcome)
+        Outcome outcome {Outcome::none};
+        uint8_t reserved {0};
+
+        constexpr MOTORreply() = default;
+        constexpr explicit MOTORreply(uint32_t s, uint8_t o, Outcome out)
+            : seq(s), op(o), done((Outcome::ok == out) ? 1 : 0), outcome(out), reserved(0) {}
+    };
+
     // the shared variables and the arguments of the operations are at most 512 bytes (a ROP carries 512 bytes of data)
     static_assert(sizeof(MOTORpids) == 24 && sizeof(MOTORsetup) == 20 && sizeof(MOTORtarget) == 12 && sizeof(MOTORstate) == 28 &&
-                  sizeof(MOTORstatus) == 20, "layout of the macromotor structs: the host decodes them");
+                  sizeof(MOTORstatus) == 20 && sizeof(TargetCmd) == 8 && sizeof(MOTORrequest) == 52 && sizeof(MOTORreply) == 8,
+                  "layout of the macromotor structs: the host decodes them");
 
 } // namespace amcmj1::mot
 
@@ -189,8 +283,13 @@ namespace amcmj1::mot {
 namespace amcmj1::motdriver {
 
     // the outcome of a request. why() tells it w/ a text for the nak of the rpc
-    enum class Result : uint8_t { ok = 0, notidle = 1, notconfigured = 2, badvalue = 3, fault = 4, calibrating = 5, calibrationfailed = 6 };
+    enum class Result : uint8_t { ok = 0, notidle = 1, notconfigured = 2, badvalue = 3, fault = 4, calibrating = 5, calibrationfailed = 6, nolink = 7 };
     const char *why(Result r);
+
+    // the link w/ amc.mot (amcmj1_motlink.h). call it in the startup of tGATEWAY, after theICCserviceCAN is initialised,
+    // w/ the result of the ping of the ICC at startup. false if the link is in error: then pids, setup and the control
+    // modes other than idle are refused (Result::nolink) and the state has faults::nolink
+    bool init(bool iccpinged);
 
     // can the macromotor take a control mode other than idle?
     //   unconfigured   the pids or the setup are missing
@@ -217,7 +316,8 @@ namespace amcmj1::motdriver {
     Target target(const amcmj1::mot::MOTORtarget &t, embot::core::Time now);
 
     // call it at every tick of the gateway thread: the watchdog, the check of a stale state, and the emulation of amc.mot
-    // when the setpoints do not arrive
+    // when the setpoints do not arrive. w/out the emulation also the recovery of the link w/ amc.mot (motlink::tick()):
+    // when it works again the gateway forgets pids and setup (unconfigured, idle), because amc.mot may have been reset
     void tick(embot::core::Time now);
 
     // call it every mot::keepalive (1 ms): once the pids and the setup are given, if no target went to amc.mot for

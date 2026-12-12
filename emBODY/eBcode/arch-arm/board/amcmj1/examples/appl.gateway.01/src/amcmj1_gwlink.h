@@ -20,6 +20,8 @@
 //   the limits (GWlimits) are applied here: a value out of them is clamped and counted, a NaN rejects the MIT.
 //   the packets are the only source of the MIT of the Speedgoat. TETHER has a MIT for the bench (OPcubeMIT, amcmj1_cubedriver.h),
 //   which the operation refuses while command frames arrive (commandsrecent()): the commands socket and the bench never mix
+//   the same for the bench of the macromotor on TETHER (OPmotorPIDS, OPmotorSETUP, OPmotorMODE, OPmotorTARGET, see
+//   dictionary.amcmj1.h): refused while command frames arrive
 //
 // state: one frame per command frame, to the sender of the command frame, w/ 6 sig<> ROPs, always the same 168 bytes:
 //   sig<IDcubeSTATUS> 12, sig<IDcubeSTATE> 20, sig<IDpaxTORQUE> 16, sig<IDmotorSTATE> 28, sig<IDgwSTATS> 36, sig<IDposSTATE> 16
@@ -65,10 +67,11 @@ namespace amcmj1::gateway {
         constexpr uint8_t OPcubeDISABLE {0xD2};
         constexpr uint8_t OPpaxENABLE {0xD4};
         constexpr uint8_t OPpaxDISABLE {0xD5};
-        constexpr uint8_t OPmotorPIDS {0xD6};       // served only on the rpc socket of the gateway (5002), not by TETHER
+        constexpr uint8_t OPmotorPIDS {0xD6};       // on the rpc socket of the gateway (5002), and on TETHER for the bench
         constexpr uint8_t OPmotorSETUP {0xD7};      // idem
         constexpr uint8_t OPmotorMODE {0xD8};       // idem
-        constexpr uint8_t OPgwFAULT {0xD9};         // idem
+        constexpr uint8_t OPgwFAULT {0xD9};         // served only on the rpc socket of the gateway (5002), not by TETHER
+        constexpr uint8_t OPmotorTARGET {0xDB};     // served only by TETHER: the setpoint of the bench
     }
 
     // the limits of the setpoint given by the Speedgoat. they can only be lower than the ranges of the motor (cube::pmax ...)

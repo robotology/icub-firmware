@@ -219,6 +219,10 @@ namespace embot::app::bldc::mbd::interface {
         
         // setter
         void set_fault(const bool pressed);
+        // false: the external fault is ignored, as if never pressed (e.g. the mock on a bench w/out the cable of the
+        // fault): the model, the mock and the STATUS do not see it. default true. the mock sets it at its init() from
+        // emulator::config.useexternalfault. the fault of the hw (embot::hw::motor::bldc::fault()) does not pass from here
+        void set_usefault(bool on);
         void set_controlmode(const embot::app::bldc::mbd::interface::ControlModes cm, uint8_t motor);     
         void set_temperature(float celsiusdegrees, uint8_t motor);
         void set_powersupply(float volt, uint8_t motor);
@@ -264,6 +268,9 @@ namespace embot::app::bldc::mbd::interface {
         embot::app::bldc::mbd::interface::ExtY_iterative_motion_controller_T * output {nullptr};  
 
         embot::app::bldc::mbd::interface::State state {};
+
+        // -- the external fault is used (see set_usefault())
+        bool usefault {true};
 
         // -- the start of the calibration of the quad encoder (used only w/ qencCalibrationSignal).
         // the model stores a SET_MOTOR_CONFIG at once but starts the calibration one or more ticks later: in between

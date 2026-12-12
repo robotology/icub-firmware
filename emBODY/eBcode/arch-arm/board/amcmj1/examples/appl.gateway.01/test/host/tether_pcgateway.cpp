@@ -1,8 +1,9 @@
-// test/host: amc.gtw on the PC for the CubeMars and the PX3Q. the TETHER of amc.gtw (theRPCmanager, theSTRmanager, the
-// Dictionary of dictionary.amcmj1.cpp), the drivers of the CubeMars and of the PX3Q (amcmj1_cubedriver.cpp,
-// amcmj1_paxdriver.cpp) and the commands socket of the Speedgoat link (amcmj1_gwlink.cpp) on UDP sockets of linux, w/out the
-// RTOS: so the host tools (cubelink.py, cubemars_panel.py, paxlink.py, px3q_panel.py, tetherclient.py, tether.py) can be
-// tested against the real code of the board, w/out a board.
+// test/host: amc.gtw on the PC for the CubeMars, the PX3Q and the macromotor. the TETHER of amc.gtw (theRPCmanager,
+// theSTRmanager, the Dictionary of dictionary.amcmj1.cpp), the drivers of the CubeMars and of the PX3Q (amcmj1_cubedriver.cpp,
+// amcmj1_paxdriver.cpp), the macromotor (amcmj1_motdriver.cpp built w/ AMCMJ1_MOTDRIVER_EMULATED=1: the gateway plays amc.mot)
+// and the commands socket of the Speedgoat link (amcmj1_gwlink.cpp) on UDP sockets of linux, w/out the RTOS: so the host tools
+// (cubelink.py, cubemars_panel.py, paxlink.py, px3q_panel.py, motorlink.py, macromotor_panel.py, tetherclient.py, tether.py)
+// can be tested against the real code of the board, w/out a board.
 //
 //   ./tether_pcgateway [rpcport=6666] [streamport=7777] [hostport=7777] [cmdport=5001] [seconds=0 (forever)]
 //
@@ -12,7 +13,9 @@
 // (gateway::oncommands()). the CAN is the stub of embot_hw_can.h: two small models read the frames sent by the drivers. the
 // motor gives IDcubeSTATE (the speed follows the last velocity or MIT, the position integrates it). the sensor (id 0x7F)
 // acks stop, getVersion ("v0.pc"), setRate, start and streams three sines at the rate it was given.
-// no macromotor, no state frame.
+// the macromotor: the bench of TETHER (OPmotorPIDS, OPmotorSETUP, OPmotorMODE -> IDmotorREPLY, OPmotorTARGET), the targets of the
+// command frames, the watchdog, IDmotorSTATE and the other copies at every tick. the emulation has no calibration of the qenc.
+// no state frame.
 
 #include "embot_svc_tether_ROP.h"
 #include "embot_svc_tether_SharedVariables.h"
@@ -27,6 +30,7 @@
 #include "amcmj1_paxdriver.h"
 #include "amcmj1_gwlink.h"
 #include "amcmj1_canbus.h"
+#include "amcmj1_motdriver.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -296,6 +300,80 @@ namespace {
         publishcube(sv);
     }
 
+    // ---- the gateway thread, for the macromotor (appl.gateway.01.cpp: motorrequest, motortarget, and the copies of the tick)
+
+    constexpr uint32_t motorcommandswindowms {static_cast<uint32_t>(mot::watchdog / embot::core::time1millisec)};
+
+    void motorrequest(tether::SharedVariables &sv, embot::core::Time now)
+    {
+        mot::MOTORrequest req {};
+        mot::MOTORreply reply {};
+        sv.read(vars::vMotorRequest, req);
+        sv.read(vars::vMotorReply, reply);
+        if(req.seq == reply.seq)
+        {
+            return;
+        }
+        mot::Outcome out {mot::Outcome::badvalue};
+        if(true == gateway::commandsrecent(now, motorcommandswindowms))
+        {
+            out = mot::Outcome::commandsinuse;
+        }
+        else
+        {
+            switch(req.op)
+            {
+                case gateway::ids::OPmotorPIDS:  { out = static_cast<mot::Outcome>(motdriver::setpids(req.pids())); } break;
+                case gateway::ids::OPmotorSETUP: { out = static_cast<mot::Outcome>(motdriver::setsetup(req.setup())); } break;
+                case gateway::ids::OPmotorMODE:
+                {
+                    if((true == gateway::fault()) && (mot::ControlMode::idle != req.mode))
+                    {
+                        out = mot::Outcome::extfault;
+                        break;
+                    }
+                    out = static_cast<mot::Outcome>(motdriver::setmode(req.mode, now));
+                } break;
+                default: {} break;
+            }
+        }
+        sv.write(vars::vMotorReply, mot::MOTORreply {req.seq, req.op, out}, tether::Origin::local);
+    }
+
+    void motortarget(tether::SharedVariables &sv, embot::core::Time now)
+    {
+        static uint32_t lastseq {0};
+        mot::MOTORtarget t {};
+        sv.read(vars::vMotorBench, t);
+        if(t.seq == lastseq)
+        {
+            return;
+        }
+        lastseq = t.seq;
+        if(false == gateway::commandsrecent(now, motorcommandswindowms))
+        {
+            motdriver::target(t, now);
+        }
+    }
+
+    void onmotorevents(tether::SharedVariables &sv, embot::os::Event e, embot::core::Time now)
+    {
+        if(0 != (e & gateway::evtMOTrequest)) { motorrequest(sv, now); }
+        if(0 != (e & gateway::evtMOTtarget)) { motortarget(sv, now); }
+    }
+
+    void motortick(tether::SharedVariables &sv, embot::core::Time now)
+    {
+        motorrequest(sv, now);
+        motortarget(sv, now);
+        motdriver::tick(now);
+        sv.write(vars::vMotorState, motdriver::state(), tether::Origin::local);
+        sv.write(vars::vMotorPids, motdriver::pids(), tether::Origin::local);
+        sv.write(vars::vMotorSetup, motdriver::setup(), tether::Origin::local);
+        sv.write(vars::vMotorTarget, motdriver::lasttarget(), tether::Origin::local);
+        sv.write(vars::vMotorStatus, motdriver::status(), tether::Origin::local);
+    }
+
     // ---- a small model of the motor: it reads the frames of the driver
 
     struct Model
@@ -450,6 +528,7 @@ int main(int argc, char **argv)
     gateway::sharedvars = &vars;
     cubedriver::open();
     paxdriver::open();
+    motdriver::init(true);                  // the stub of the ICC (motlink_stub.cpp): w/ the emulation it is not used
 
     const int srpc {opensocket(rpcport)};
     const int sstr {opensocket(strport)};
@@ -522,6 +601,7 @@ int main(int argc, char **argv)
         {
             onevents(vars, e);
             onpaxevents(vars, e);
+            onmotorevents(vars, e, now);
             publishcube(vars);
         }
         // the commands sent to the PX3Q get their acks at once, the stream follows the clock
@@ -540,6 +620,7 @@ int main(int argc, char **argv)
         {
             nexttick = now + 10 * embot::core::time1millisec;
             tick(vars, now);
+            motortick(vars, now);
             model(m, sensor, vars, 0.01f);
         }
 

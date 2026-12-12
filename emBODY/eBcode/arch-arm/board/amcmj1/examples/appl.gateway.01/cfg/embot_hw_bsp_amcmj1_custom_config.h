@@ -45,6 +45,10 @@ we may need CAN even if we prefer give the only CAN (for now) to appl.mot becaus
 
     #define EMBOT_ENABLE_hw_bsp_specialize
 
+    #define EMBOT_ENABLE_hw_mtx
+    #define EMBOT_ENABLE_hw_icc_sig
+    #define EMBOT_ENABLE_hw_icc_mem
+    #define EMBOT_ENABLE_hw_icc_ltr
     
     #define EMBOT_ENABLE_hw_spi
     #if defined(EMBOT_ENABLE_hw_spi)

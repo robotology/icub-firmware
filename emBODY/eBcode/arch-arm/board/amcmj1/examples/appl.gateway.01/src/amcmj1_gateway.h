@@ -50,6 +50,9 @@ namespace amcmj1::gateway {
     constexpr embot::os::Event evtPAXenable {pos2mask<embot::os::Event>(15)};  // OPpaxENABLE: init if needed, then start
     constexpr embot::os::Event evtPAXdisable {pos2mask<embot::os::Event>(16)}; // OPpaxDISABLE: stop
     constexpr embot::os::Event evtPOStick {pos2mask<embot::os::Event>(17)};    // every 1 ms: the read of the position sensor
+    constexpr embot::os::Event evtICCrx {pos2mask<embot::os::Event>(18)};      // from the rx thread of the ICC: frames of amc.mot to parse
+    constexpr embot::os::Event evtMOTrequest {pos2mask<embot::os::Event>(19)}; // OPmotorPIDS, OPmotorSETUP, OPmotorMODE: vMotorRequest has changed
+    constexpr embot::os::Event evtMOTtarget {pos2mask<embot::os::Event>(20)};  // OPmotorTARGET: vMotorBench has changed
 
     // set when the gateway thread is created
     inline embot::os::EventThread *thread {nullptr};
