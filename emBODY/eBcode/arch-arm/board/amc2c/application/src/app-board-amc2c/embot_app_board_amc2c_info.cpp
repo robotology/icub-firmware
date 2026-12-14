@@ -41,7 +41,7 @@ namespace embot::app::board::amc2c::info {
         {embot::app::msg::BUS::icc1, address},
         {4, 1, 0, 0},  // application version
         {2, 0},         // protocol version
-        {2026, embot::app::eth::Month::Dec, embot::app::eth::Day::fourteen, 12, 15}
+        {2026, embot::app::eth::Month::Dec, embot::app::eth::Day::fourteen, 13, 25}
     };
     
     constexpr embot::app::msg::Location icclocation {signature.location};
@@ -59,7 +59,7 @@ namespace embot::app::board::amc2c::info {
         {embot::app::msg::BUS::can2, address},
         {4, 1, 0, 0},  // application version
         {2, 0},         // protocol version
-        {2026, embot::app::eth::Month::Dec, embot::app::eth::Day::fourteen, 12, 15}
+        {2026, embot::app::eth::Month::Dec, embot::app::eth::Day::fourteen, 13, 25}
     };
     
     constexpr embot::app::msg::Location canlocation {signature.location};

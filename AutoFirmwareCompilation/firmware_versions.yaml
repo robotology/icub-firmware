@@ -13,8 +13,8 @@ boards:
     year: 2026
     month: 12
     day: 14
-    hour: 12
-    minute: 14
+    hour: 13
+    minute: 25
 - id: mc2plus
   name: MC2PLUS
   description: MC2PLUS - 2-axis motor control board
@@ -29,8 +29,8 @@ boards:
     year: 2026
     month: 12
     day: 14
-    hour: 12
-    minute: 14
+    hour: 13
+    minute: 25
 - id: mc4plus
   name: MC4PLUS
   description: MC4PLUS - 4-axis motor control board
@@ -45,8 +45,8 @@ boards:
     year: 2026
     month: 12
     day: 14
-    hour: 12
-    minute: 14
+    hour: 13
+    minute: 25
 - id: amc
   name: AMC
   description: AMC - Advanced Motor Controller (Ethernet, dual-core STM32H7)
@@ -59,8 +59,8 @@ boards:
     year: 2026
     month: 12
     day: 14
-    hour: 12
-    minute: 14
+    hour: 13
+    minute: 25
 - id: amc2c
   name: AMC2C
   description: AMC2C - Advanced Motor Controller CAN/ICC slave
@@ -73,8 +73,8 @@ boards:
     year: 2026
     month: 12
     day: 14
-    hour: 12
-    minute: 15
+    hour: 13
+    minute: 25
 - id: amcbldc
   name: AMCBLDC
   description: AMCBLDC - Advanced Motor Controller BLDC (Brushless DC motor driver)
@@ -82,5 +82,11 @@ boards:
   format: cpp_amcbldc_sig
   has_builddate: false
   version:
-    major: 3
-    minor: 2
+    major: 4
+    minor: 1
+  build_date:
+    year: 2026
+    month: 12
+    day: 14
+    hour: 13
+    minute: 25

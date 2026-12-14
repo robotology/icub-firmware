@@ -39,7 +39,7 @@ namespace embot { namespace app { namespace eth {
         {
             Process::eApplication,
             {4, 2},
-            {2026, Month::Dec, Day::fourteen, 12, 14}
+            {2026, Month::Dec, Day::fourteen, 13, 25}
         },
         .OStick = 1000*embot::core::time1microsec,
         .OSstacksizeinit = 10*1024,
