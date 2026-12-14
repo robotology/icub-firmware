@@ -29,6 +29,7 @@ icub-firmware/
 ├── AutoFirmwareCompilation/
 │   ├── buildAllBoards.bat
 │   ├── firmware_versions.yaml
+│   ├── requirements.txt
 │   └── update_versions.py
 ├── emBODY/
 └── ...
@@ -40,15 +41,34 @@ The scripts also support the previous layout where `AutoFirmwareCompilation` and
 
 ### Python
 
-The version update script requires Python 3 and PyYAML:
+From the `AutoFirmwareCompilation` directory, create a local virtual environment
+and install the Python dependency into it. These examples invoke the
+environment's interpreter directly.
+
+**PowerShell with Windows Python**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+**Bash or another Unix shell with Linux or macOS Python**
 
 ```bash
-pip install pyyaml
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r requirements.txt
 ```
+
+Use the launcher available for your Python 3 installation (`py -3`, `python3`,
+`python`, or the full path to the executable). The interpreter path inside the
+environment follows the platform of the Python that created it. Use
+`./.venv/Scripts/python.exe` with Windows Python in Git Bash, and
+`./.venv/bin/python` with Linux or macOS Python in PowerShell. Git ignores
+`.venv`.
 
 ### Keil
 
-The firmware build script uses Keil µVision (`UV4.exe`).
+The firmware build script runs on Windows and uses Keil µVision (`UV4.exe`).
 
 The script automatically checks the following common installation locations:
 
@@ -59,10 +79,18 @@ C:\Keil_v5\UV4\UV4.exe
 
 ## Updating firmware versions and build dates
 
-Run:
+Run the version manager with your virtual environment's interpreter.
+
+**PowerShell with Windows Python**
+
+```powershell
+.\.venv\Scripts\python.exe update_versions.py
+```
+
+**Bash or another Unix shell with Linux or macOS Python**
 
 ```bash
-python update_versions.py
+./.venv/bin/python update_versions.py
 ```
 
 The script reads the firmware definitions from `firmware_versions.yaml`, displays the current versions found in the source files, and lets you interactively select one or more boards to update.
@@ -76,24 +104,23 @@ For each selected board you can update:
 
 The source files are patched automatically and the corresponding values in `firmware_versions.yaml` are kept in sync.
 
-To update the versions and immediately start the firmware build, use:
-
-```bash
-python update_versions.py --build
-```
-
-You can also specify a different YAML registry:
-
-```bash
-python update_versions.py --yaml path/to/firmware_versions.yaml
-```
+To select a different registry, append `--yaml path/to/firmware_versions.yaml`
+to either command. On Linux and macOS, answer `N` when the version manager
+offers to launch the Windows build.
 
 ## Building all supported firmware
 
-Run:
+On Windows, use `--build` to launch Keil after applying version updates.
 
-```bat
-buildAllBoards.bat
+```powershell
+.\.venv\Scripts\python.exe update_versions.py --build
+```
+
+To build with the current source versions, run this from
+`AutoFirmwareCompilation`:
+
+```powershell
+.\buildAllBoards.bat
 ```
 
 The script builds the supported firmware targets sequentially using Keil µVision.

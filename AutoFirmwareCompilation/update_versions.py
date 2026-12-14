@@ -15,7 +15,7 @@ Options:
                 in the same directory as this script).
 
 Requirements:
-    pip install pyyaml
+    Install requirements.txt with the project virtual environment's Python.
 """
 
 import os
@@ -30,7 +30,8 @@ from pathlib import Path
 try:
     import yaml
 except ImportError:
-    print("ERROR: PyYAML is required. Run:  pip install pyyaml")
+    requirements = Path(__file__).with_name("requirements.txt")
+    print(f'ERROR: PyYAML is required. Run: "{sys.executable}" -m pip install -r "{requirements}"')
     sys.exit(1)
 
 
