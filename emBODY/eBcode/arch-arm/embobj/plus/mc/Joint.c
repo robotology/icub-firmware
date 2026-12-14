@@ -519,7 +519,7 @@ BOOL Joint_check_faults(Joint* o)
             #if defined(MC_use_Trajectory)                
                 Trajectory_velocity_stop(&o->trajectory);
             #endif
-            o->eo_joint_ptr->status.target.trgt_velocity = 0;      
+            o->eo_joint_ptr->status.target.trgt_velocity = 0.0f;      
         }
     }
     else if (o->control_mode == eomc_controlmode_current)
