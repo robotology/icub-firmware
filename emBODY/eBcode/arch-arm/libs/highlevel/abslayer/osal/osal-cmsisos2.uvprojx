@@ -339,7 +339,7 @@
               <MiscControls>-DOSAL_USE_rtos_cmsisos2 -DOSAL_CPUFAM_CM4 -DEMBOT_USE_rtos_cmsisos2</MiscControls>
               <Define></Define>
               <Undefine></Undefine>
-              <IncludePath>.\api;..\cmsisos2\api;..\..\..\..\embot\os;..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core</IncludePath>
+              <IncludePath>.\api;..\cmsisos2\api;..\..\..\..\embot\os;..\..\..\..\embot\core</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -416,7 +416,7 @@
             <File>
               <FileName>embot_core_binary.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core_binary.cpp</FilePath>
+              <FilePath>..\..\..\..\embot\core\embot_core_binary.cpp</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -472,7 +472,7 @@
             <File>
               <FileName>embot_core.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core.cpp</FilePath>
+              <FilePath>..\..\..\..\embot\core\embot_core.cpp</FilePath>
               <FileOption>
                 <CommonProperty>
                   <UseCPPCompiler>2</UseCPPCompiler>
@@ -939,12 +939,12 @@
             <File>
               <FileName>embot_core_binary.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core_binary.cpp</FilePath>
+              <FilePath>..\..\..\..\embot\core\embot_core_binary.cpp</FilePath>
             </File>
             <File>
               <FileName>embot_core.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core.cpp</FilePath>
+              <FilePath>..\..\..\..\embot\core\embot_core.cpp</FilePath>
             </File>
           </Files>
         </Group>
