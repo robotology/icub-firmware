@@ -21,7 +21,7 @@
 // - ScopeGPIO    (embot_instr_ScopeGPIO.h)     a pin high / low, for an oscilloscope or a logic analyser. embot::hw
 // - ScopeEViewer (embot_instr_ScopeEViewer.h)  a named activity in the Event Viewer of uVision. lib eventviewer
 //
-// they come from embot::tools (icub-firmware-shared/embot/tools/embot_tools.h), embot::app::scope
+// they come from embot::tools (embot/tools/embot_tools.h), embot::app::scope
 // (embot/app/embot_app_scope.h) and the Measure written in the theMBD of amc2c, amcbldc, amcfoc, which stay as they are
 // for the projects that use them. old and new are different types and can live in the same project. see README.md
 

@@ -340,7 +340,7 @@
               <MiscControls>-Wno-pragma-pack -Wno-deprecated-register</MiscControls>
               <Define>USE_STM32HAL STM32HAL_BOARD_STM32G4EVAL STM32HAL_DRIVER_V120</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\..\..\..\libs\lowlevel\stm32hal\api;..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core;..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\tools;..\..\..\..\..\embot\hw;..\..\..\..\..\embot\os;..\..\..\..\..\embot\app;..\..\..\..\..\libs\highlevel\abslayer\osal\api;..\..\..\..\..\libs\midware\eventviewer\api;..\..\..\bsp</IncludePath>
+              <IncludePath>..\..\..\..\..\libs\lowlevel\stm32hal\api;..\..\..\..\..\embot\core;..\..\..\..\..\embot\tools;..\..\..\..\..\embot\hw;..\..\..\..\..\embot\os;..\..\..\..\..\embot\app;..\..\..\..\..\libs\highlevel\abslayer\osal\api;..\..\..\..\..\libs\midware\eventviewer\api;..\..\..\bsp</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -417,17 +417,17 @@
             <File>
               <FileName>embot_core.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core.cpp</FilePath>
+              <FilePath>..\..\..\..\..\embot\core\embot_core.cpp</FilePath>
             </File>
             <File>
               <FileName>embot_core_binary.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core_binary.cpp</FilePath>
+              <FilePath>..\..\..\..\..\embot\core\embot_core_binary.cpp</FilePath>
             </File>
             <File>
               <FileName>embot_core_utils.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core_utils.cpp</FilePath>
+              <FilePath>..\..\..\..\..\embot\core\embot_core_utils.cpp</FilePath>
             </File>
           </Files>
         </Group>
@@ -659,7 +659,7 @@
             <File>
               <FileName>embot_tools.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\tools\embot_tools.cpp</FilePath>
+              <FilePath>..\..\..\..\..\embot\tools\embot_tools.cpp</FilePath>
             </File>
           </Files>
         </Group>
@@ -1142,7 +1142,7 @@
               <MiscControls> -DEMBOT_USE_rtos_osal</MiscControls>
               <Define>USE_STM32HAL STM32HAL_BOARD_STM32G4EVAL STM32HAL_DRIVER_V120</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\..\..\..\libs\lowlevel\stm32hal\api;..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core;..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\tools;..\..\..\..\..\embot\hw;..\..\..\..\..\embot\os;..\..\..\..\..\embot\app;..\..\..\..\..\libs\highlevel\abslayer\osal\api;..\..\..\..\..\libs\midware\eventviewer\api;..\..\..\bsp</IncludePath>
+              <IncludePath>..\..\..\..\..\libs\lowlevel\stm32hal\api;..\..\..\..\..\embot\core;..\..\..\..\..\embot\tools;..\..\..\..\..\embot\hw;..\..\..\..\..\embot\os;..\..\..\..\..\embot\app;..\..\..\..\..\libs\highlevel\abslayer\osal\api;..\..\..\..\..\libs\midware\eventviewer\api;..\..\..\bsp</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1219,17 +1219,17 @@
             <File>
               <FileName>embot_core.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core.cpp</FilePath>
+              <FilePath>..\..\..\..\..\embot\core\embot_core.cpp</FilePath>
             </File>
             <File>
               <FileName>embot_core_binary.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core_binary.cpp</FilePath>
+              <FilePath>..\..\..\..\..\embot\core\embot_core_binary.cpp</FilePath>
             </File>
             <File>
               <FileName>embot_core_utils.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\core\embot_core_utils.cpp</FilePath>
+              <FilePath>..\..\..\..\..\embot\core\embot_core_utils.cpp</FilePath>
             </File>
           </Files>
         </Group>
@@ -1461,7 +1461,7 @@
             <File>
               <FileName>embot_tools.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\..\..\..\..\..\..\..\..\icub-firmware-shared\embot\tools\embot_tools.cpp</FilePath>
+              <FilePath>..\..\..\..\..\embot\tools\embot_tools.cpp</FilePath>
             </File>
           </Files>
         </Group>

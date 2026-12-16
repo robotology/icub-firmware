@@ -37,7 +37,7 @@ project:
   add-path:
     - ../../../../../../../libs/lowlevel/stm32hal/api
     - ../../../../../../../libs/highlevel/abslayer/cmsisrtx/api
-    - ../../../../../../../../../../../icub-firmware-shared/embot/core
+    - ../../../../../../../embot/core
     - ../../../../../../../embot/hw
     - ../../../../../../../embot/os
     - ../../../../../../../embot/app
@@ -47,7 +47,7 @@ project:
     - ../../../../../bsp/shared
     - ../../../../../bsp/portable
     - ../../../cfg
-    - ../../../../../../../../../../../icub-firmware-shared/embot/prot/eth
+    - ../../../../../../../embot/prot/eth
     - ../../../../cmx-lwip/src/bsp
     - ../..
     - ../../../../../../../libs/lowlevel/lwip/LwIP/src/include
@@ -134,9 +134,9 @@ project:
 
     - group: embot::core
       files:
-        - file: ../../../../../../../../../../../icub-firmware-shared/embot/core/embot_core.cpp
-        - file: ../../../../../../../../../../../icub-firmware-shared/embot/core/embot_core_binary.cpp
-        - file: ../../../../../../../../../../../icub-firmware-shared/embot/core/embot_core_utils.cpp
+        - file: ../../../../../../../embot/core/embot_core.cpp
+        - file: ../../../../../../../embot/core/embot_core_binary.cpp
+        - file: ../../../../../../../embot/core/embot_core_utils.cpp
 
     - group: embot::hw-core
       files:
