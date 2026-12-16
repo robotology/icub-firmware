@@ -40,13 +40,13 @@ boards:
   has_offset: true
   version:
     major: 4
-    minor: 2
+    minor: 3
   build_date:
     year: 2026
     month: 12
     day: 16
     hour: 15
-    minute: 33
+    minute: 45
 - id: amc
   name: AMC
   description: AMC - Advanced Motor Controller (Ethernet, dual-core STM32H7)
@@ -54,13 +54,13 @@ boards:
   format: cpp_theapplication
   version:
     major: 4
-    minor: 2
+    minor: 3
   build_date:
     year: 2026
     month: 12
     day: 16
     hour: 15
-    minute: 33
+    minute: 45
 - id: amc2c
   name: AMC2C
   description: AMC2C - Advanced Motor Controller CAN/ICC slave
@@ -68,13 +68,13 @@ boards:
   format: cpp_amc2c_sig
   version:
     major: 4
-    minor: 1
+    minor: 2
   build_date:
     year: 2026
     month: 12
     day: 16
     hour: 15
-    minute: 33
+    minute: 45
 - id: amcbldc
   name: AMCBLDC
   description: AMCBLDC - Advanced Motor Controller BLDC (Brushless DC motor driver)
