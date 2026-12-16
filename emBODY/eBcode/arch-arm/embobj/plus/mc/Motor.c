@@ -928,30 +928,6 @@ BOOL Motor_check_faults(Motor* o) //
             o->can_dead = FALSE;
         }
 
-        // No HW fault triggered by this warnings
-       /* if (++o->diagnostics_refresh_warning > 5*CTRL_LOOP_FREQUENCY_INT ) {
-            if (o->qencoder_err_counter < ERROR_COUNTER_MAX) // we are still below the maximum number of error messages
-            {
-                if (o->qe_state.bits.dirty) {
-                    Motor_send_error(o->ID, eoerror_value_MC_motor_qencoder_dirty, 0);
-                    ++o->qencoder_err_counter;
-                }
-                if (o->qe_state.bits.phase_broken) {
-                    Motor_send_error(o->ID, eoerror_value_MC_motor_qencoder_phase, 0);
-                    ++o->qencoder_err_counter;
-                }
-            }
-            else // if the maximum number of error messages has been received
-            {
-                if (!o->qe_state.bits.dirty && !o->qe_state.bits.phase_broken) // if not more errors detected, reset counter
-                {
-                    o->qencoder_err_counter = 0;
-                    Motor_send_diagnostic(eo_errortype_warning, o->ID, eoerror_value_MC_motor_qencoder_phase_disappeared, 0);
-                }
-            }
-            o->diagnostics_refresh_warning = 0; //restart the counter for the warnings
-        }
-        */
         if (o->qe_state.bits.dirty)
         {
             o->diagnostic.qe_dirty_err_counter ++;
@@ -990,20 +966,16 @@ BOOL Motor_check_faults(Motor* o) //
         o->fault_state_prec.bitmask = 0;
         o->wrong_ctrl_mode = FALSE;
         o->can_dead = FALSE;
-        //embot::core::print("EXTFault="+std::to_string(o->fault_state.bits.ExternalFaultAsserted) + "hwFault="+ std::to_string(o->hardware_fault) + "localWrongType="+ std::to_string(wrong_ctrl_mode));   
         return FALSE;
     }
     
-    
     // fault or external fault
-    
     if (o->HARDWARE_TYPE == HARDWARE_MC4p)
     {
         hal_motor_disable(static_cast<hal_motor_t>(o->motorlocation.adr));
     }
     
     // DIAGNOSTICS MESSAGES
-    
     if (++o->diagnostics_refresh > 5*CTRL_LOOP_FREQUENCY_INT)
     {
         o->diagnostics_refresh = 0;
@@ -1015,7 +987,7 @@ BOOL Motor_check_faults(Motor* o) //
     
     if (o->fault_state_prec.bitmask != o->fault_state.bitmask)
     { 
-				eOmc_motorFaultState_t fault_state;
+		eOmc_motorFaultState_t fault_state;
         fault_state.bitmask = o->fault_state.bitmask;
         
         if (o->fault_state.bits.ExternalFaultAsserted && !o->fault_state_prec.bits.ExternalFaultAsserted)
@@ -1037,7 +1009,7 @@ BOOL Motor_check_faults(Motor* o) //
         }
         
         if ((o->fault_state.bits.DHESInvalidSequence && !o->fault_state_prec.bits.DHESInvalidSequence)
-         || (o->fault_state.bits.DHESInvalidValue && !o->fault_state_prec.bits.DHESInvalidValue))
+            || (o->fault_state.bits.DHESInvalidValue && !o->fault_state_prec.bits.DHESInvalidValue))
         {
             Motor_send_error(o->ID, eoerror_value_MC_motor_hallsensors, 0);
             fault_state.bits.DHESInvalidSequence = FALSE;
@@ -1061,48 +1033,26 @@ BOOL Motor_check_faults(Motor* o) //
             Motor_send_error(o->ID, eoerror_value_MC_motor_tdb_not_reading, 0);
             fault_state.bits.I2C_CommFailure = FALSE;
         }
-        
-//        #define CAN_GENERIC_ERROR 0x00003D00
-//        
-//        if ((o->fault_state.bitmask & CAN_GENERIC_ERROR) && ((o->fault_state.bitmask & CAN_GENERIC_ERROR) != (o->fault_state_prec.bitmask & CAN_GENERIC_ERROR)))
-//        {
-//            Motor_send_error(o->ID, eoerror_value_MC_motor_can_generic, (o->fault_state.bitmask & CAN_GENERIC_ERROR));
-//            fault_state.bitmask &= ~CAN_GENERIC_ERROR;
-//        }
-                
-        /* 12th July 2024: Valegagge: I commented this check because the bit "EncoderFault" is no longer used by 2foc to signal an encoder error.
-        The 2FOC board sets the bit in qe_state when it detects an error in the the qe encoder.
-        
-        if (o->fault_state.bits.EncoderFault && !o->fault_state_prec.bits.EncoderFault)
-        {
-            if (o->qe_state.bits.index_broken)
-            {
-                Motor_send_error(o->ID, eoerror_value_MC_motor_qencoder_index, 0);
-            }
-
-            fault_state.bits.EncoderFault = FALSE;
-        }
-*/
 
         if (can_dead && !o->can_dead)
         {
-					Motor_send_error(o->ID, eoerror_value_MC_motor_can_no_answer, 0);
+            Motor_send_error(o->ID, eoerror_value_MC_motor_can_no_answer, 0);
         }
         
         if (wrong_ctrl_mode && !o->wrong_ctrl_mode)
         {
-					uint64_t param64=0; 	
-					param64 = ((o->control_mode_req &0xff)<<8) | (o->control_mode &0xff);
-					Motor_send_error(o->ID, eoerror_value_MC_motor_wrong_state, param64);
+            uint64_t param64=0; 	
+            param64 = ((o->control_mode_req &0xff)<<8) | (o->control_mode &0xff);
+            Motor_send_error(o->ID, eoerror_value_MC_motor_wrong_state, param64);
         }
 				
-				if(o->fault_state.bitmask)
-				{
-					Motor_send_error(o->ID, eoerror_value_MC_generic_error, o->fault_state.bitmask);
-				}
+        if(fault_state.bitmask)
+        {
+            Motor_send_error(o->ID, eoerror_value_MC_generic_error, fault_state.bitmask);
+        }
         
         o->fault_state_prec.bitmask = o->fault_state.bitmask;		
-		}    
+    }    
     
     o->wrong_ctrl_mode = wrong_ctrl_mode;
     o->can_dead = can_dead;
