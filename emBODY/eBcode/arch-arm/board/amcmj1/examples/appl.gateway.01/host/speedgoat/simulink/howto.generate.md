@@ -2,6 +2,11 @@
 
 From MATLAB R2026b, in this folder (`host/speedgoat/simulink`). Python 3.11 or later must be on the PATH (the generator).
 
+The model `sgact.slx` is made once, then edited by hand (the subsystems of USER CONTROL: see `howto.modeller.md`).
+Its MATLAB Function blocks (SUP-A, SUP-B, standard modes) only call the code in `matlab/`: a change of a `.m` reaches the
+model at the next `sgact_deploy`, w/out regenerating `sgact.slx`. After a pull: `sgact_setup`, `build_sgact_lib`,
+`sgact_deploy`.
+
 ## The first time, or to start again from scratch
 
 ```matlab

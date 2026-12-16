@@ -218,8 +218,8 @@ WATCHDOG: no valid frame for 100 ms and the board sends the disable to the motor
 
 THE MOTOR_MACRO (--mm velocity|current|voltage, --mm-value)
   Before streaming: OPmotorPIDS and OPmotorSETUP w/ [devices.motor_macro.config] of sgact_panel.toml, then OPmotorMODE.
-  Every frame then carries set<IDmotorTARGET, {value, mode, seq}>. At the end: OPmotorMODE idle. Until the ICC exists,
-  amc.gtw plays amc.mot (IDmotorSTATE says emulated).
+  Every frame then carries set<IDmotorTARGET, {value, mode, seq}>. At the end: OPmotorMODE idle. amc.gtw gives them to
+  amc.mot over the ICC (IDmotorSTATE says emulated only if amc.gtw plays amc.mot, w/ AMCMJ1_MOTDRIVER_EMULATED).
     py speedgoat_emulator.py --profile idle --mm velocity --mm-value 90 --duration 5          only the motor_macro
     py speedgoat_emulator.py --profile velocity --value 1 --enable cube --mm current --mm-value 0.2 --duration 5 --disable-at-end
 

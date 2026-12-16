@@ -9,7 +9,7 @@ function fb = sgact_fb_default()
 %     has_motor_macro, motor_macro_pos vel current pwm faults mode configured emulated counter
 %                                     sig<IDmotorSTATE>: driven by amc.mot (CM7) [rad, rad/s, A, %]; mode: its control mode
 %                                     (0 idle, 6 current, 10 speedvoltage, 80 openloop, 160 hwfault); faults: bit 7 external fault;
-%                                     configured: bit 0 pids, bit 1 setup; emulated: amc.gtw plays amc.mot (no ICC yet)
+%                                     configured: bit 0 pids, bit 1 setup; emulated: amc.gtw plays amc.mot (AMCMJ1_MOTDRIVER_EMULATED), else amc.mot over the ICC
 %     gw_extfault                     1: amc.gtw holds the EXTFAULT (OPgwFAULT): it refuses both motors (MOTORstate::gwfault)
 %     has_sensor_position, sensor_position_pos counter errors flags
 %                                     sig<IDposSTATE>: the position sensor of the joint [rad]; flags: bit 0 valid, bit 1 emulated

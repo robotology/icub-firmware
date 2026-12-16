@@ -53,8 +53,8 @@ err 4, everything off; the motor_macro not in the control mode of the mode after
 ## The motor_macro
 
 The motor_macro is driven by amc.mot (CM7). amc.gtw takes the requests of sgact and gives them to amc.mot over the ICC.
-**Until the ICC exists, amc.gtw plays amc.mot with a simple model** (`AMCMJ1_MOTDRIVER_EMULATED` in
-`src/amcmj1_motdriver.cpp`): the panel shows "EMULATED by amc.gtw".
+amc.mot drives the real motor, or emulates it (target `amcmj1.1cm7-slave.mock`). For a test w/out amc.mot, amc.gtw can
+play it w/ a simple model (`AMCMJ1_MOTDRIVER_EMULATED` in `src/amcmj1_motdriver.cpp`): the panel then shows "EMULATED by amc.gtw".
 
 | what | where | content |
 |---|---|---|
