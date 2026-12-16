@@ -75,6 +75,8 @@ Logged signals (Data Inspector, also while streaming):
 
 ### A new mode
 
+The full guide for the control engineer (the interface of a mode, the rules, how to try it) is `howto.modeller.md`.
+
 A mode is a section of `../sgact_panel.toml`: `[modes.<name>]` with id, needs, help, params, and `controlmode` if it
 drives the motor_macro ("current", "speedvoltage" or "openloop"). Its `impl` says how it is written.
 
@@ -110,6 +112,7 @@ subsystem.
 
 | file | what it is |
 |---|---|
+| `howto.generate.md`, `howto.modeller.md` | what to run after a change; how the control engineer puts a control in a `mode_<name>` |
 | `build_sgact_lib.m` | generates `sgact_spec.m`, then creates `sgact_lib.slx` (the four I/O blocks). Run it again at every change of the TOML, of the protocol, or of `sgact_netcfg.m` |
 | `build_sgact.m` | creates `sgact.slx` **once**; `build_sgact(true)` overwrites it (and the subsystems of USER CONTROL) |
 | `sgact_sync_modes.m` | after a change of the modes w/ impl = simulink: adds the missing `mode_<name>` to USER CONTROL and wires them |
@@ -167,5 +170,5 @@ Prerequisites:
   is checked on the state frame instead (`CHECK_ENABLE`, `CHECK_TIME` in `sgact_const.m`): the motor_macro must say
   configured, and the control mode of its mode must appear in the state within 1 s. The daemon on the PC does read the
   ack / nak and prints them.
-- **The motor_macro is emulated by amc.gtw** until the ICC w/ amc.mot exists: the state says `emulated`, and the panel
-  shows it.
+- **The motor_macro** is driven by amc.mot over the ICC (the real motor, or the `mock` target of amc.mot). Only if amc.gtw is
+  built w/ `AMCMJ1_MOTDRIVER_EMULATED` it plays amc.mot itself: then the state says `emulated`, and the panel shows it.
