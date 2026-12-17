@@ -72,6 +72,20 @@ namespace embot::hw::sys {
     // added just for backwards compatibility w/ hal ... use w/ wisdom
     void irq_disable();
     void irq_enable();
+    
+    // it masks all the interrupts of the cpu from its construction to its destruction, then it restores the previous state.
+    // so, it can be nested and it can be used inside an ISR. keep it as short as possible: it delays every interrupt.
+    // it protects only vs the threads and the ISRs of the same core: it is of no use for data shared between two cores.
+    class CriticalSection
+    {
+    public:
+        CriticalSection();
+        ~CriticalSection();
+        CriticalSection(const CriticalSection &) = delete;
+        CriticalSection & operator=(const CriticalSection &) = delete;
+    private:
+        const std::uint32_t _state;
+    };
          
     
 } // namespace embot::hw ::sys {
