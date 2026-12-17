@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'filter_current'.
 //
 // Model version                  : 8.0
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Jul  9 10:00:51 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:14:08 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -80,11 +80,14 @@ struct cell_wrap_filter_current_T
 struct dsp_simulink_MedianFilter_filter_current_T
 {
   boolean_T matlabCodegenIsDeleted;
+  boolean_T tunablePropertyChanged;
   int32_T isInitialized;
   boolean_T isSetupComplete;
+  boolean_T TunablePropsChanged;
   cell_wrap_filter_current_T inputVarSize;
   int32_T NumChannels;
-  c_dsp_internal_codegen_MedianFilter_filter_current_T pMID;
+  c_dsp_internal_codegen_MedianFilter_filter_current_T *pMID;
+  c_dsp_internal_codegen_MedianFilter_filter_current_T coder_buffer_pobj0;
 };
 
 #endif                     // STRUCT_DSP_SIMULINK_MEDIANFILTER_FILTER_CURRENT_T

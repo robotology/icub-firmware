@@ -7,17 +7,17 @@
 //
 // Code generated for Simulink model 'position_velocity_cascade'.
 //
-// Model version                  : 10.15
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Thu Oct 16 10:36:38 2025
+// Model version                  : 11.0
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:06:49 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef position_velocity_cascade_h_
-#define position_velocity_cascade_h_
+#ifndef POSITION_VELOCITY_CASCADE_H_
+#define POSITION_VELOCITY_CASCADE_H_
 #include "rtwtypes.h"
 #include "position_velocity_cascade_types.h"
 #include "zero_crossing_types.h"
@@ -293,7 +293,7 @@ extern void position_velocity_cascade(const EstimatedData *rtu_Estimates, const
 //  '<S180>' : 'position_velocity_cascade/Velocity PID control/preInt Signal/Internal PreInt'
 //  '<S181>' : 'position_velocity_cascade/Velocity PID control/preSat Signal/Feedback_Path'
 
-#endif                                 // position_velocity_cascade_h_
+#endif                                 // POSITION_VELOCITY_CASCADE_H_
 
 //
 // File trailer for generated code.

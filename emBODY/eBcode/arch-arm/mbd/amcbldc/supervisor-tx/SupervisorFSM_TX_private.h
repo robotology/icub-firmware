@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'SupervisorFSM_TX'.
 //
 // Model version                  : 11.21
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Jul  9 10:00:18 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:12:51 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M

@@ -8,20 +8,20 @@
 // Code generated for Simulink model 'iterative_motion_controller'.
 //
 // Model version                  : 5.33
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Mon Oct 20 14:53:33 2025
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:08:03 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef iterative_motion_controller_private_h_
-#define iterative_motion_controller_private_h_
+#ifndef ITERATIVE_MOTION_CONTROLLER_PRIVATE_H_
+#define ITERATIVE_MOTION_CONTROLLER_PRIVATE_H_
 #include "rtwtypes.h"
 #include "zero_crossing_types.h"
 #include "iterative_motion_controller_types.h"
-#endif                                // iterative_motion_controller_private_h_
+#endif                                // ITERATIVE_MOTION_CONTROLLER_PRIVATE_H_
 
 //
 // File trailer for generated code.

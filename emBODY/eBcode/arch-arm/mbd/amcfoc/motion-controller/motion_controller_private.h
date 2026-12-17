@@ -7,17 +7,17 @@
 //
 // Code generated for Simulink model 'motion_controller'.
 //
-// Model version                  : 6.15
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Mon Oct 20 16:46:38 2025
+// Model version                  : 7.2
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:07:33 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef motion_controller_private_h_
-#define motion_controller_private_h_
+#ifndef MOTION_CONTROLLER_PRIVATE_H_
+#define MOTION_CONTROLLER_PRIVATE_H_
 #include "rtwtypes.h"
 #include "zero_crossing_types.h"
 #include "motion_controller_types.h"
@@ -33,7 +33,7 @@ struct ConstP_motion_controller_T {
 // Constant parameters (default storage)
 extern const ConstP_motion_controller_T motion_controller_ConstP;
 
-#endif                                 // motion_controller_private_h_
+#endif                                 // MOTION_CONTROLLER_PRIVATE_H_
 
 //
 // File trailer for generated code.

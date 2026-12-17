@@ -7,9 +7,9 @@
 //
 // Code generated for Simulink model 'motion_controller'.
 //
-// Model version                  : 6.15
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Jul  9 10:01:24 2026
+// Model version                  : 7.2
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:15:26 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -19,6 +19,19 @@
 #ifndef MOTION_CONTROLLER_TYPES_H_
 #define MOTION_CONTROLLER_TYPES_H_
 #include "rtwtypes.h"
+#ifndef DEFINED_TYPEDEF_FOR_CALIBRATIONPARAMETERS_
+#define DEFINED_TYPEDEF_FOR_CALIBRATIONPARAMETERS_
+
+struct CalibrationParameters
+{
+  real_T watchdog_time;
+  real_T v_threshold;
+  real_T tzeroalign;
+  real_T talign;
+};
+
+#endif
+
 #ifndef DEFINED_TYPEDEF_FOR_MOTORCONFIGURATIONEXTERNAL_
 #define DEFINED_TYPEDEF_FOR_MOTORCONFIGURATIONEXTERNAL_
 
@@ -159,6 +172,7 @@ struct ActuatorConfiguration
   Thresholds thresholds;
   PIDsConfiguration pids;
   MotorConfiguration motor;
+  CalibrationParameters calibration;
 };
 
 #endif

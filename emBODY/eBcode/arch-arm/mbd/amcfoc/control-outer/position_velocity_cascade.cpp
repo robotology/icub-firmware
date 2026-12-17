@@ -7,9 +7,9 @@
 //
 // Code generated for Simulink model 'position_velocity_cascade'.
 //
-// Model version                  : 10.15
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Mon Oct 20 14:52:47 2025
+// Model version                  : 11.0
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:06:49 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -456,7 +456,7 @@ void position_velocity_cascade(const EstimatedData *rtu_Estimates, const Targets
   rowIdx = ((((rtb_Switch2 > 0.1F *
                rtu_ActuatorCfg->thresholds.motorPeakCurrents) ||
               rtb_FixPtRelationalOperator) + (static_cast<uint32_T>(rtb_Switch2 <=
-    0.0F) << 1)) << 1) + localDW->Memory_PreviousInput;
+    0.0F) << 1U)) << 1U) + localDW->Memory_PreviousInput;
   rtb_Compare_e = rtCP_Logic_table[rowIdx + 8U];
 
   // DiscreteIntegrator: '<S1>/Discrete-Time Integrator'

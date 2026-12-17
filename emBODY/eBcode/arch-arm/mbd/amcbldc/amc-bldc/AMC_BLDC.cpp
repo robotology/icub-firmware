@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'AMC_BLDC'.
 //
 // Model version                  : 12.0
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Jul  9 10:01:37 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:15:55 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -104,6 +104,13 @@ ActuatorConfiguration AmcbldcInitConf = {
     30.0F,
     true,
     ReferenceEncoder_Motor
+  },
+
+  {
+    20.0,
+    10.0,
+    100.0,
+    1.0
   }
 } ;                                    // Variable: AmcbldcInitConf
                                           //  Referenced by: '<Root>/Motion Controller Single'
@@ -665,7 +672,8 @@ void AMC_BLDC_initialize(void)
   control_foc_Init(&(AMC_BLDC_DW.FOC_InstanceData.rtdw));
 
   // SystemInitialize for ModelReference: '<S4>/CAN_Decoder'
-  can_decoder_Init(&(AMC_BLDC_DW.CAN_Decoder_InstanceData.rtdw));
+  can_decoder_Init(&(AMC_BLDC_DW.CAN_Decoder_InstanceData.rtb),
+                   &(AMC_BLDC_DW.CAN_Decoder_InstanceData.rtdw));
 
   // SystemInitialize for ModelReference: '<Root>/Motion Controller Single'
   motion_controller_single_Init(&AMC_BLDC_B.Flags_j,

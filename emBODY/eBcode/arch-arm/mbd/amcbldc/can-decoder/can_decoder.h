@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'can_decoder'.
 //
 // Model version                  : 11.0
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Jul  9 10:00:28 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:13:13 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -21,19 +21,6 @@
 #include "rtwtypes.h"
 #include "can_decoder_types.h"
 #include "rtw_defines.h"
-
-// Block signals for system '<S3>/Decoding Logic'
-struct B_DecodingLogic_can_decoder_T {
-  PID msg_set_pid;                     // '<S3>/Decoding Logic'
-  Targets msg_desired_targets;         // '<S3>/Decoding Logic'
-  SupervisorInputLimits msg_set_current_limit;// '<S3>/Decoding Logic'
-  MotorConfigurationExternal msg_set_motor_config;// '<S3>/Decoding Logic'
-  MotorConfigurationExtSet msg_set_motor_config_extra;// '<S3>/Decoding Logic'
-  EventTypes event_type;               // '<S3>/Decoding Logic'
-  ControlModes msg_set_control_mode;   // '<S3>/Decoding Logic'
-  CANErrorTypes error_type;            // '<S3>/Decoding Logic'
-  boolean_T ev_error;                  // '<S3>/Decoding Logic'
-};
 
 // Block states (default storage) for system '<S3>/Decoding Logic'
 struct DW_DecodingLogic_can_decoder_T {
@@ -50,8 +37,13 @@ struct DW_DecodingLogic_can_decoder_T {
 
 // Block signals for system '<S1>/For Each Subsystem'
 struct B_CoreSubsys_can_decoder_T {
+  PID msg_set_pid;                     // '<S3>/Decoding Logic'
   BUS_CAN_RX pck_rx_struct;            // '<S2>/RAW2STRUCT Decoding Logic'
-  B_DecodingLogic_can_decoder_T sf_DecodingLogic;// '<S3>/Decoding Logic'
+  Targets msg_desired_targets;         // '<S3>/Decoding Logic'
+  SupervisorInputLimits msg_set_current_limit;// '<S3>/Decoding Logic'
+  MotorConfigurationExternal msg_set_motor_config;// '<S3>/Decoding Logic'
+  MotorConfigurationExtSet msg_set_motor_config_extra;// '<S3>/Decoding Logic'
+  boolean_T ev_error;                  // '<S3>/Decoding Logic'
 };
 
 // Block states (default storage) for system '<S1>/For Each Subsystem'
@@ -104,13 +96,24 @@ extern uint8_T CAN_ID_AMC;             // Variable: CAN_ID_AMC
 // Model reference registration function
 extern void can_decoder_initialize(const char_T **rt_errorStatus,
   RT_MODEL_can_decoder_T *const can_decoder_M);
-extern void can_decoder_DecodingLogic_Init(DW_DecodingLogic_can_decoder_T
-  *localDW);
+extern void can_decoder_DecodingLogic_Init(ControlModes
+  *rty_msg_set_control_mode, SupervisorInputLimits *rty_msg_set_current_limit,
+  Targets *rty_msg_desired_targets, PID *rty_msg_set_pid,
+  MotorConfigurationExternal *rty_msg_set_motor_config, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, MotorConfigurationExtSet
+  *rty_msg_set_motor_config_extra, boolean_T *rty_ev_error,
+  DW_DecodingLogic_can_decoder_T *localDW);
 extern void can_decoder_DecodingLogic(boolean_T rtu_pck_available, const
   BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, uint8_T
-  rtu_CAN_VOLT_REF_SHIFT, real32_T rtu_CAN_VOLT_REF_GAIN,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
-extern void can_decoder_Init(DW_can_decoder_f_T *localDW);
+  rtu_CAN_VOLT_REF_SHIFT, real32_T rtu_CAN_VOLT_REF_GAIN, ControlModes
+  *rty_msg_set_control_mode, SupervisorInputLimits *rty_msg_set_current_limit,
+  Targets *rty_msg_desired_targets, PID *rty_msg_set_pid,
+  MotorConfigurationExternal *rty_msg_set_motor_config, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, MotorConfigurationExtSet
+  *rty_msg_set_motor_config_extra, boolean_T *rty_ev_error,
+  DW_DecodingLogic_can_decoder_T *localDW);
+extern void can_decoder_Init(B_can_decoder_c_T *localB, DW_can_decoder_f_T
+  *localDW);
 extern void can_decoder(const BUS_CAN_MULTIPLE *rtu_pck_rx_raw, ReceivedEvents
   rty_messages_rx[4], B_can_decoder_c_T *localB, DW_can_decoder_f_T *localDW);
 

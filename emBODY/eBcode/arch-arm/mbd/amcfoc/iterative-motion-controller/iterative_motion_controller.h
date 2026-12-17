@@ -8,16 +8,16 @@
 // Code generated for Simulink model 'iterative_motion_controller'.
 //
 // Model version                  : 5.33
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Mon Oct 20 14:53:33 2025
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:08:03 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef iterative_motion_controller_h_
-#define iterative_motion_controller_h_
+#ifndef ITERATIVE_MOTION_CONTROLLER_H_
+#define ITERATIVE_MOTION_CONTROLLER_H_
 #include "rtwtypes.h"
 #include "iterative_motion_controller_types.h"
 #include "SupervisorFSM_TX.h"
@@ -38,7 +38,6 @@ struct DW_CoreSubsys_iterative_motion_controller_T {
   FOCSlowInputs RateTransition1_Buf[3];// '<S1>/Rate Transition1'
   ActuatorConfiguration TmpRTBAtProcessSensorsInport1_Buf[3];// synthesized block 
   FOCSlowInputs RateTransition1;       // '<S1>/Rate Transition1'
-  FOCSlowInputs MotionController_o4;   // '<S1>/Motion Controller'
   ActuatorConfiguration ConfigurationParameters;// '<S1>/Motion Controller'
   SensorsData TmpRTBAtFOCInport4_Buf[3];// synthesized block
   BUS_MESSAGES_TX MessagesTx;          // '<S1>/Model'
@@ -48,7 +47,6 @@ struct DW_CoreSubsys_iterative_motion_controller_T {
   SensorsData Transitionto1ms_Buf2;    // '<S1>/Transition to 1 ms'
   Flags TmpRTBAtFOCInport3_Buf[3];     // synthesized block
   Flags TmpRTBAtProcessSensorsInport2_Buf[3];// synthesized block
-  FOCOutputs FOC;                      // '<S1>/FOC'
   FOCOutputs RateTransition2_Buf0;     // '<S1>/Rate Transition2'
   FOCOutputs RateTransition2_Buf1;     // '<S1>/Rate Transition2'
   FOCOutputs RateTransition2_Buf2;     // '<S1>/Rate Transition2'
@@ -224,7 +222,7 @@ extern "C"
 //  '<S1>'   : 'iterative_motion_controller/Iterative Motion Controller'
 //  '<S2>'   : 'iterative_motion_controller/Sort Events'
 
-#endif                                 // iterative_motion_controller_h_
+#endif                                 // ITERATIVE_MOTION_CONTROLLER_H_
 
 //
 // File trailer for generated code.

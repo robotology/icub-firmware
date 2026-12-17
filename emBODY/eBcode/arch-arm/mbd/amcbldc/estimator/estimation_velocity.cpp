@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'estimation_velocity'.
 //
 // Model version                  : 8.11
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Jul  9 10:00:44 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:13:55 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -126,8 +126,6 @@ static void estimation_velocity_xgeqp3_d(real32_T A[32], real32_T tau[2],
 
   for (b_k = 0; b_k < 2; b_k++) {
     i = b_k + 1;
-
-    // Start for MATLABSystem: '<S4>/QR Solver'
     i_0 = b_k << 4;
     ii = i_0 + b_k;
     nmip1 = 2 - b_k;
@@ -147,7 +145,6 @@ static void estimation_velocity_xgeqp3_d(real32_T A[32], real32_T tau[2],
 
     nmip1 = b_k + ix;
     if (nmip1 != b_k) {
-      // Start for MATLABSystem: '<S4>/QR Solver'
       ix = nmip1 << 4;
       for (itemp = 0; itemp < 16; itemp++) {
         temp_tmp = ix + itemp;
@@ -298,7 +295,6 @@ static void estimation_velocity_xgeqp3_d(real32_T A[32], real32_T tau[2],
     for (ii = i + 1; ii < 3; ii++) {
       i_0 = b_k + 17;
       if (vn1[1] != 0.0F) {
-        // Start for MATLABSystem: '<S4>/QR Solver'
         smax = std::abs(A[b_k + 16]) / vn1[1];
         smax = 1.0F - smax * smax;
         if (smax < 0.0F) {
@@ -306,8 +302,9 @@ static void estimation_velocity_xgeqp3_d(real32_T A[32], real32_T tau[2],
           smax = 0.0F;
         }
 
-        // Start for MATLABSystem: '<S4>/QR Solver'
         scale = vn1[1] / vn2[1];
+
+        // Start for MATLABSystem: '<S4>/QR Solver'
         if (scale * scale * smax <= 0.00034526698F) {
           smax = 0.0F;
           scale = 1.2924697E-26F;
@@ -369,7 +366,6 @@ static void estimation_velocity_Pagelsqminnorm_solveLinearSystem(const real32_T
   real32_T b_0[16];
   real32_T work[2];
   real32_T c;
-  real32_T taucod_0;
   real32_T wj;
 
   // Start for MATLABSystem: '<S4>/QR Solver'
@@ -403,8 +399,7 @@ static void estimation_velocity_Pagelsqminnorm_solveLinearSystem(const real32_T
     estimation_velocity_xtrsm(rank, A, y);
     for (i = 0; i < rank; i++) {
       ia0 = ((rank << 4) + i) + 1;
-      taucod_0 = taucod[i];
-      if (taucod_0 != 0.0F) {
+      if (taucod[i] != 0.0F) {
         wj = y[i];
         cbeg = rank + 1;
         if (2 - rank != 0) {
@@ -419,13 +414,14 @@ static void estimation_velocity_Pagelsqminnorm_solveLinearSystem(const real32_T
           }
         }
 
-        if (-taucod[i] != 0.0F) {
-          taucod_0 = -taucod_0 * wj;
-          y[i] += taucod_0;
+        c = taucod[i];
+        if (-c != 0.0F) {
+          c = -c * wj;
+          y[i] += c;
           cbeg = rank + 1;
           if (wj != 0.0F) {
             for (iac = cbeg; iac < 3; iac++) {
-              y[iac - 1] += A[((((iac - rank) - 1) << 4) + ia0) - 1] * taucod_0;
+              y[iac - 1] += A[((((iac - rank) - 1) << 4) + ia0) - 1] * c;
             }
           }
         }
@@ -485,7 +481,6 @@ void estimation_velocity_Init(DW_estimation_velocity_f_T *localDW)
   // SystemInitialize for IfAction SubSystem: '<Root>/If Action Subsystem1'
   // Start for MATLABSystem: '<S4>/QR Solver'
   localDW->objisempty = true;
-  localDW->obj.isInitialized = 1;
 
   // End of SystemInitialize for SubSystem: '<Root>/If Action Subsystem1'
 }
@@ -577,11 +572,7 @@ void estimation_velocity(const EstimationVelocityModes *rtu_EstimationConfig,
               knt = -1;
               do {
                 knt++;
-                c_A_0 = c_A[16];
-                for (k = 17; k <= 17; k += 16) {
-                  c_A_0 *= 1.0141205E+31F;
-                }
-
+                c_A_0 = 1.0141205E+31F * c_A[16];
                 c_A[16] = c_A_0;
                 xnorm *= 1.0141205E+31F;
                 rtb_Delay *= 1.0141205E+31F;
@@ -594,12 +585,7 @@ void estimation_velocity(const EstimationVelocityModes *rtu_EstimationConfig,
               }
 
               b_tau[0] = (xnorm - rtb_Delay) / xnorm;
-              rtb_Delay = 1.0F / (rtb_Delay - xnorm);
-              for (k = 17; k <= 17; k += 16) {
-                c_A_0 *= rtb_Delay;
-              }
-
-              c_A[16] = c_A_0;
+              c_A[16] = 1.0F / (rtb_Delay - xnorm) * c_A_0;
               for (k = 0; k <= knt; k++) {
                 xnorm *= 9.8607613E-32F;
               }
@@ -607,13 +593,7 @@ void estimation_velocity(const EstimationVelocityModes *rtu_EstimationConfig,
               rtb_Delay = xnorm;
             } else {
               b_tau[0] = (xnorm - c_A[0]) / xnorm;
-              rtb_Delay = 1.0F / (c_A[0] - xnorm);
-              c_A_0 = c_A[16];
-              for (k = 17; k <= 17; k += 16) {
-                c_A_0 *= rtb_Delay;
-              }
-
-              c_A[16] = c_A_0;
+              c_A[16] *= 1.0F / (c_A[0] - xnorm);
               rtb_Delay = xnorm;
             }
           }
