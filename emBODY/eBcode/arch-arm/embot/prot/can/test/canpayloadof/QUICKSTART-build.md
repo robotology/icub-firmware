@@ -7,13 +7,7 @@ This note tells how to build, on Windows and on Linux, the host programs that li
 - `roundtrip`: the test of the Sender / Receiver API,
 - `compat`: the test of the legacy API.
 
-You need two repositories side by side, for instance:
-
-    <root>/icub-firmware          (or icub-firmware-devel, or your fork)
-    <root>/icub-firmware-shared   (it holds embot/core)
-
-If `icub-firmware-shared` is beside `icub-firmware` with exactly that name, CMake finds it by itself.
-Otherwise give its folder with `-DICUB_FWSH=<folder>` (always with forward slashes `/`).
+You need only the repository `icub-firmware` (or your fork). In the following it is `<root>/icub-firmware`.
 
 
 ## 1. Windows (MSYS2 / MinGW-w64, no Visual Studio)
@@ -49,7 +43,7 @@ Otherwise give its folder with `-DICUB_FWSH=<folder>` (always with forward slash
 From PowerShell:
 
     cd <root>\icub-firmware\emBODY\eBcode\arch-arm\embot\prot\can\test
-    cmake -S . -B build -G Ninja -DICUB_FWSH=C:/<root>/icub-firmware-shared -DCMAKE_BUILD_TYPE=Release
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build build
     ctest --test-dir build
 
@@ -86,7 +80,7 @@ Any gcc or clang w/ C++17 and CMake >= 3.16 is fine.
 ### 2.2 Build
 
     cd <root>/icub-firmware/emBODY/eBcode/arch-arm/embot/prot/can/test
-    cmake -S . -B build -G Ninja -DICUB_FWSH=<root>/icub-firmware-shared -DCMAKE_BUILD_TYPE=Release
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build build
     ctest --test-dir build
 
@@ -116,7 +110,6 @@ devel, and also the effective floating point values if it has the change that ad
 | Situation | What to do |
 |-----------|------------|
 | the sources changed | `cmake --build build` (no need to configure again) |
-| `cannot find .../embot/core/embot_core_binary.cpp` | wrong `-DICUB_FWSH`: give the real folder of icub-firmware-shared, w/ `/` |
 | `cannot find -lasan` / `-lubsan` on Windows | the folder `build` remembers `EMBOT_SANITIZE=ON`: delete it and configure again |
 | anything odd in the configuration (other compiler, other CMake, changed options) | delete `build` and configure again: `Remove-Item -Recurse -Force build` (Windows), `rm -rf build` (Linux) |
 | `g++` / `cmake` not found on Windows | open a new PowerShell after changing the PATH; check w/ `where.exe` |

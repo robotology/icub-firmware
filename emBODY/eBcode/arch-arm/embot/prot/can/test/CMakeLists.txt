@@ -9,11 +9,9 @@
 # - canpayloadof: the command line tool that forms / decodes the payload of a CAN message
 #
 # usage:
-#   cmake -S . -B build -DICUB_FWSH=~/rob/icub-firmware-shared
+#   cmake -S . -B build
 #   cmake --build build
 #   ctest --test-dir build        (it runs roundtrip)
-#
-# ICUB_FWSH is the folder of icub-firmware-shared (it holds embot/core). if not given, it is searched beside icub-firmware.
 
 cmake_minimum_required(VERSION 3.16)
 project(embot_prot_can_host LANGUAGES CXX)
@@ -24,13 +22,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # this file is in icub-firmware/emBODY/eBcode/arch-arm/embot/prot/can/test
 set(CAN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
-get_filename_component(ICUB_FW_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../.. ABSOLUTE)
-set(ICUB_FWSH ${ICUB_FW_ROOT}/../icub-firmware-shared CACHE PATH "folder of icub-firmware-shared")
-get_filename_component(ICUB_FWSH ${ICUB_FWSH} ABSOLUTE)
-set(CORE_DIR ${ICUB_FWSH}/embot/core)
-if(NOT EXISTS ${CORE_DIR}/embot_core_binary.cpp)
-    message(FATAL_ERROR "cannot find ${CORE_DIR}/embot_core_binary.cpp: use -DICUB_FWSH=<folder of icub-firmware-shared>")
-endif()
+get_filename_component(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../core ABSOLUTE)
 
 # the sanitizers are available w/ gcc / clang on linux and macOS, not w/ MinGW on windows
 if(WIN32)
@@ -65,8 +57,10 @@ target_link_libraries(roundtrip PRIVATE embot_prot_can)
 add_executable(compat compat.cpp)
 target_link_libraries(compat PRIVATE embot_prot_can)
 
-add_executable(tostrings tostrings.cpp)
-target_link_libraries(tostrings PRIVATE embot_prot_can)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tostrings.cpp)
+    add_executable(tostrings tostrings.cpp)
+    target_link_libraries(tostrings PRIVATE embot_prot_can)
+endif()
 
 # canpayloadof takes the values of SET_MOTOR_PARAM and SET from the tables of fields of embot (basic::Fields), 
 # which are not in older versions of embot_prot_can_motor.h: w/ them the tool is not built
