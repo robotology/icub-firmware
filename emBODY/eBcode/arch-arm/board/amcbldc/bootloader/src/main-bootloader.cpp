@@ -11,18 +11,11 @@
 // --------------------------------------------------------------------------------------------------------------------
 // bootloader info
 
-constexpr uint8_t minor = 
-#if defined(STM32HAL_DRIVER_V120)
-    1;
-#else
-    2;
-#endif
-
 constexpr std::uint8_t defADDRESS = 1;
 constexpr embot::app::theCANboardInfo::bootloaderInfo btlInfo 
 { 
     embot::prot::can::Board::amcbldc, 
-    embot::prot::can::versionOfBOOTLOADER {2, minor}, 
+    embot::prot::can::versionOfBOOTLOADER {3, 0}, 
     defADDRESS,                                                  
     "I am an amcbldc" 
 };
