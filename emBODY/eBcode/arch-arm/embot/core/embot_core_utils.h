@@ -35,11 +35,11 @@ namespace embot::core::utils {
         T   x {0};
         T   y {0};
         T   z {0};
-        Triple() = default;
-        Triple(T _x, T _y, T _z) { set(_x, _y, _z); }
+        constexpr Triple() = default;
+        constexpr Triple(T _x, T _y, T _z) : x(_x), y(_y), z(_z) {}
         void set(T _x, T _y, T _z) { x = _x; y = _y; z = _z; }  
         void clear() { set(0, 0, 0); }
-        void load(void *littleendianmemory) { T *p = reinterpret_cast<T*>(littleendianmemory); if(nullptr != p) { set(p[0], p[1], p[2]); } }
+        void load(const void *littleendianmemory) { if(nullptr != littleendianmemory) { T p[3]; std::memcpy(p, littleendianmemory, sizeof(p)); set(p[0], p[1], p[2]); } }
     };     
           
     template<typename T>
@@ -49,11 +49,11 @@ namespace embot::core::utils {
         T   x {0};
         T   y {0};
         T   z {0};
-        Quadruple() = default;
-        Quadruple(T _w, T _x, T _y, T _z) { set(_w, _x, _y, _z); }
+        constexpr Quadruple() = default;
+        constexpr Quadruple(T _w, T _x, T _y, T _z) : w(_w), x(_x), y(_y), z(_z) {}
         void set(T _w, T _x, T _y, T _z) { w = _w; x = _x; y = _y; z = _z; }  
         void clear() { set(0, 0, 0, 0); }
-        void load(void *littleendianmemory) { T *p = reinterpret_cast<T*>(littleendianmemory); if(nullptr != p) { set(p[0], p[1], p[2], p[3]); } }
+        void load(const void *littleendianmemory) { if(nullptr != littleendianmemory) { T p[4]; std::memcpy(p, littleendianmemory, sizeof(p)); set(p[0], p[1], p[2], p[3]); } }
     };  
 
        

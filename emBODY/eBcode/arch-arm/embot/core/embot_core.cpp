@@ -24,7 +24,7 @@
 // - all the rest
 // --------------------------------------------------------------------------------------------------------------------
 
-namespace embot { namespace core {
+namespace embot::core {
        
     static embot::core::Time s_faketimenow()
     {
@@ -108,7 +108,7 @@ namespace embot { namespace core {
         return previous;
     }
     
-}} // namespace embot { namespace core {
+} // namespace embot::core {
 
 
 

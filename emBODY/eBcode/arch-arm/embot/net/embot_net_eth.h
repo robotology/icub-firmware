@@ -12,6 +12,10 @@
 #define EMBOT_NET_ETH_H_
 
 
+#include <cstdint>
+#include <cstdio>
+#include <string>
+
 #include "embot_core.h"
 
 #if __cpp_lib_byteswap >= 202110L

@@ -11,12 +11,13 @@
 #define _EMBOT_CORE_H_
 
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
 #include <string>
 
-namespace embot { namespace core {
+namespace embot::core {
     
     // data structures
         
@@ -100,8 +101,9 @@ namespace embot { namespace core {
     
     // useful converter for enum class
     template<typename E>         // see C++14 [Meyers, pag. 73]
-    constexpr auto tointegral(E enumerator) noexcept 
+    [[nodiscard]] constexpr auto tointegral(E enumerator) noexcept 
     {
+        static_assert(std::is_enum<E>::value, "tointegral() accepts only an enum or an enum class");
         return static_cast<std::underlying_type_t<E>>(enumerator);
     }   
              
@@ -116,7 +118,7 @@ namespace embot { namespace core {
         constexpr Callback(fpCaller _c, void *_a) : call(_c), arg(_a) {}
         void load(fpCaller _c, void *_a) { call = _c; arg = _a; }
         void clear() { call = nullptr; arg = nullptr; }
-        bool isvalid() const { if(nullptr != call) { return true; } else { return false; } } 
+        constexpr bool isvalid() const { return nullptr != call; } 
         void execute() const { if(true == isvalid()) { call(arg); } }
     };
     
@@ -129,7 +131,7 @@ namespace embot { namespace core {
         constexpr Confirmer(fpResult _c, void *_a) : call(_c), arg(_a) {}
         void load(fpResult _c, void *_a) { call = _c; arg = _a; }
         void clear() { call = nullptr; arg = nullptr; }
-        bool isvalid() const { if(nullptr != call) { return true; } else { return false; } } 
+        constexpr bool isvalid() const { return nullptr != call; } 
         void execute(bool result) const { if(true == isvalid()) { call(arg, result); } }
     };    
 
@@ -147,9 +149,9 @@ namespace embot { namespace core {
         
         void clear() { pointer = nullptr; capacity = 0; }
         
-        bool isvalid() const { return (nullptr != pointer) && (0 != capacity); }
+        constexpr bool isvalid() const { return (nullptr != pointer) && (0 != capacity); }
         
-        size_t copyfrom(void *littleendianmemory, const size_t s)
+        size_t copyfrom(const void *littleendianmemory, const size_t s)
         {
            if((!isvalid()) || (nullptr == littleendianmemory) || (0 == s))
            {
@@ -186,7 +188,7 @@ namespace embot { namespace core {
         
         constexpr TimeConfig() = default;
         constexpr TimeConfig(embot::core::fpWorker _init, embot::core::fpGetU64 _get) : init(_init), get(_get) {}
-        bool isvalid() const { if(nullptr != get) { return true; } else { return false; } }
+        constexpr bool isvalid() const { return nullptr != get; }
     };  
 
 
@@ -196,7 +198,7 @@ namespace embot { namespace core {
         
         PrintConfig() = default;
         constexpr PrintConfig(fpPrint p) : fpprint(p) {}
-        bool isvalid() const { if(nullptr != fpprint) { return true; } else { return false; } }
+        constexpr bool isvalid() const { return nullptr != fpprint; }
     };        
     
     struct Config
@@ -206,7 +208,7 @@ namespace embot { namespace core {
         
         constexpr Config() = default;
         constexpr Config(const TimeConfig &tc, const PrintConfig &pc = nullptr) : timeconfig(tc.init, tc.get), printconfig(pc) {}
-        bool isvalid() const { return timeconfig.isvalid(); }
+        constexpr bool isvalid() const { return timeconfig.isvalid(); }
     }; 
        
     
@@ -225,7 +227,7 @@ namespace embot { namespace core {
     // nullptr is allowed: print() then discards everything
     fpPrint setprint(fpPrint p);
     
-}} // namespace embot { namespace core {
+} // namespace embot::core {
 
 
 
