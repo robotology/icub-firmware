@@ -167,9 +167,9 @@ static void s_embobj_services_start()
 }
 
 #include "EOMtheIPnet.h"
-#include "embot_prot_eth.h"
+#include "../../../../../embot/net/embot_net_eth.h"
 
-embot::prot::eth::IPv4 myIPaddress {"10.0.1.10"};
+embot::net::eth::IPaddress myIPaddress {"10.0.1.10"};
 
 
 extern const ipal_cfg_t *ipal_cfgMINE;
@@ -195,7 +195,7 @@ static void s_embobj_ipnet_start()
     
     
     embot::core::print(std::string("IPnet: @ ") + embot::core::TimeFormatter(embot::core::now()).to_string() + 
-                       " starting with IP addr " + embot::prot::eth::IPv4(eomipnet_addr.ipaddr).to_string()); 
+                       " starting with IP addr " + embot::net::eth::IPaddress(eomipnet_addr.ipaddr).to_string()); 
 
     // start the ipnet
     static const eOmipnet_cfg_t eom_ipnet_Cfg = 
@@ -273,7 +273,7 @@ static eObool_t eom_eupdater_main_connectsocket2host(eOipv4addr_t remaddr, EOsoc
         if(eobool_false == host_connected)
         {
             embot::core::print( "attempting to connect to remote address " + 
-                                embot::prot::eth::IPv4(remaddr).to_string() + 
+                                embot::net::eth::IPaddress(remaddr).to_string() + 
                                 " for " + 
                                 embot::core::TimeFormatter(usec).to_string()
                                 );            
@@ -281,7 +281,7 @@ static eObool_t eom_eupdater_main_connectsocket2host(eOipv4addr_t remaddr, EOsoc
         else
         {
             embot::core::print( "checking the connection with remote address " + 
-                                embot::prot::eth::IPv4(remaddr).to_string() + 
+                                embot::net::eth::IPaddress(remaddr).to_string() + 
                                 " for " + 
                                 embot::core::TimeFormatter(usec).to_string()
                                 ); 
@@ -484,7 +484,7 @@ static eObool_t eupdater_parser_process_replyinfo(EOpacket *rxpkt, EOpacket *txp
     
 
     embot::core::print("Received a UDP frame with " + std::to_string(sizerx) + " bytes from " 
-    + embot::prot::eth::IPv4(remaddr).to_string() + ":" + std::to_string(remport));
+    + embot::net::eth::IPaddress(remaddr).to_string() + ":" + std::to_string(remport));
     
     if((0 != sizerx) && (nullptr != datarx))
     {
@@ -510,7 +510,7 @@ static eObool_t eupdater_parser_process_replyinfo(EOpacket *rxpkt, EOpacket *txp
         
         std::string txt {"board " + myIPaddress.to_string() + " has rx at port " + std::to_string(s_ethcmd_port) + 
                          " a UDP packet from " + 
-                        embot::prot::eth::IPv4(remaddr).to_string() + ":" + std::to_string(remport) + 
+                        embot::net::eth::IPaddress(remaddr).to_string() + ":" + std::to_string(remport) + 
                         " of lenght " + std::to_string(sizerx) + 
                         " @ time " + embot::core::TimeFormatter(embot::core::now()).to_string() + " \n"};
 

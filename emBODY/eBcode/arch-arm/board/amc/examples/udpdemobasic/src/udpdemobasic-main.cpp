@@ -120,12 +120,12 @@ void initSystem(embot::os::Thread *t, void* initparam)
 }
 
 #include "ipal.h"
-#include "embot_prot_eth.h"
+#include "../../../../../embot/net/embot_net_eth.h"
 #include "main-embot.h"
 #include "ipal_cfg2.h"
 
 
-embot::prot::eth::IPv4 myIPaddress {"10.0.1.99"};
+embot::net::eth::IPaddress myIPaddress {"10.0.1.99"};
 
 // for now IPALtick is not a dedicated periodic thread (as in EOtheIPnet) but a callback executed at expiry of a timer
 embot::os::Timer *ipalTickTimer {nullptr};

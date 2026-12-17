@@ -35,7 +35,7 @@
 
 
 
-namespace embot { namespace core { namespace binary { namespace bit {
+namespace embot::core::binary::bit {
        
     // it forces 1 into pos-th bit of value
     template<typename T>
@@ -86,13 +86,17 @@ namespace embot { namespace core { namespace binary { namespace bit {
     } 
 
 
-    std::uint8_t countUsize(const std::uint64_t value, const std::uint8_t size);
-
-    // it tells how many 1 bits there are value
+    // it tells how many 1 bits there are in value
     template<typename T>
     constexpr std::uint8_t count(const T value)
     {
-        return countUsize(static_cast<std::uint64_t>(value), sizeof(value));
+        std::uint8_t n {0};
+        // the mask removes the sign extension of the negative values. v &= (v-1) removes the lowest 1 bit
+        for(std::uint64_t v = static_cast<std::uint64_t>(value) & (~std::uint64_t{0} >> (64 - 8*sizeof(T))); 0 != v; v &= (v - 1))
+        {
+            n++;
+        }
+        return n;
     }  
 
 
@@ -110,11 +114,11 @@ namespace embot { namespace core { namespace binary { namespace bit {
         return p;
     }      
        
-} } } } // namespace embot { namespace core { namespace binary { namespace bit
+} // namespace embot::core::binary::bit {
 
 
 
-namespace embot { namespace core { namespace binary { namespace mask {
+namespace embot::core::binary::mask {
     
 //    template<typename T>
 //    constexpr void place(T &dst, const T val, const uint8_t shift, const uint8_t msk)
@@ -159,17 +163,14 @@ namespace embot { namespace core { namespace binary { namespace mask {
     template<typename T>
     constexpr bool check(const T value, const T msk, const uint8_t shift = 0)
     {
-        if(msk == (value & (msk << shift)))
-        {
-            return true;
-        }
-        return false;
+        const T m = static_cast<T>(msk << shift);
+        return m == (value & m);
     }   
      
     template<typename M, typename T>
     constexpr M pos2mask(const T t)
     {
-        return (1 << static_cast<M>(t));
+        return static_cast<M>(static_cast<M>(1) << static_cast<M>(t));
     } 
       
     template<typename M>
@@ -187,7 +188,7 @@ namespace embot { namespace core { namespace binary { namespace mask {
     template<typename M>
     constexpr M ones(const uint8_t num)
     {
-        return static_cast<M>(-(num != 0)) & (static_cast<M>(-1) >> ((sizeof(M) * CHAR_BIT) - num));
+        return (0 == num) ? static_cast<M>(0) : static_cast<M>(static_cast<M>(-1) >> ((sizeof(M) * CHAR_BIT) - num));
     }  
 
 
@@ -220,11 +221,11 @@ namespace embot { namespace core { namespace binary { namespace mask {
         }                 
     };    
     
-} } } } // namespace embot::core::binary::mask
+} // namespace embot::core::binary::mask {
 
 
 
-namespace embot { namespace core { namespace binary { namespace nibble {
+namespace embot::core::binary::nibble {
     
     using NIBBLE = std::uint8_t;
     
@@ -237,36 +238,36 @@ namespace embot { namespace core { namespace binary { namespace nibble {
         
     // it assign nib into the pos-th nibble of value.
     template<typename T>
-    void assign(T &value, const NIBBLE nib, std::uint8_t pos)
+    constexpr void assign(T &value, const NIBBLE nib, std::uint8_t pos)
     {
-        embot::core::binary::mask::clear(value, static_cast<T>(0xf)<<(4*pos));
-        embot::core::binary::mask::set(value, static_cast<T>(nib & 0xf)<<(4*pos));
+        embot::core::binary::mask::clear(value, static_cast<T>(static_cast<T>(0xf)<<(4*pos)));
+        embot::core::binary::mask::set(value, static_cast<T>(static_cast<T>(nib & 0xf)<<(4*pos)));
     }
     
     template<typename T>
     constexpr NIBBLE get(const T &value, std::uint8_t pos)
     {
-        return convert(value >> pos);
+        return convert(value >> (4*pos));
     }
 
     // it puts 0x0 into the pos-th nibble of value
     template<typename T>
     constexpr void clear(T &value, std::uint8_t pos)
     {
-        embot::core::binary::mask::clear(value, static_cast<T>(0xf)<<(4*pos));
+        embot::core::binary::mask::clear(value, static_cast<T>(static_cast<T>(0xf)<<(4*pos)));
     }
     
     // it returns true if nib is equal to the pos-th nibble of value
     template<typename T>
     constexpr bool check(const T value, const NIBBLE nib, std::uint8_t pos)
     {
-        return embot::core::binary::mask::check(value, static_cast<T>(nib & 0xf)<<(4*pos));
+        return convert(nib) == get(value, pos);
     } 
        
-} } } } // namespace embot { namespace core { namespace binary { namespace nibble
+} // namespace embot::core::binary::nibble {
 
 
-namespace embot { namespace core { namespace binary { namespace pair {
+namespace embot::core::binary::pair {
     
     using PAIR = std::uint8_t;
     
@@ -281,31 +282,31 @@ namespace embot { namespace core { namespace binary { namespace pair {
     template<typename T>
     constexpr void assign(T &value, const PAIR pa, std::uint8_t pos)
     {
-        embot::core::binary::mask::clear(value, static_cast<T>(0x3)<<(2*pos));
-        embot::core::binary::mask::set(value, static_cast<T>(pa & 0x3)<<(2*pos));
+        embot::core::binary::mask::clear(value, static_cast<T>(static_cast<T>(0x3)<<(2*pos)));
+        embot::core::binary::mask::set(value, static_cast<T>(static_cast<T>(pa & 0x3)<<(2*pos)));
     }
     
     template<typename T>
-    PAIR get(const T &value, std::uint8_t pos)
+    constexpr PAIR get(const T &value, std::uint8_t pos)
     {
-        return convert(value >> pos);
+        return convert(value >> (2*pos));
     }
     
     // it puts 0x0 into the pos-th pair of value
     template<typename T>
     constexpr void clear(T &value, std::uint8_t pos)
     {
-        embot::core::binary::mask::clear(value, static_cast<T>(0x3)<<(2*pos));
+        embot::core::binary::mask::clear(value, static_cast<T>(static_cast<T>(0x3)<<(2*pos)));
     }
     
     // it returns true if pa is equal to the pos-th pair of value
     template<typename T>
     constexpr bool check(const T value, const PAIR pa, std::uint8_t pos)
     {
-        return embot::core::binary::mask::check(value, static_cast<T>(pa & 0x3)<<(2*pos));
+        return convert(pa) == get(value, pos);
     } 
        
-} } } } // namespace embot { namespace core { namespace binary { namespace pair
+} // namespace embot::core::binary::pair {
 
 
 namespace embot::core::binary::word {
@@ -371,7 +372,7 @@ namespace embot::core::binary::word {
         load2value(memory, value, e);
         return value;
     }      
-}
+} // namespace embot::core::binary::word {
 
 #endif  // include-guard
 

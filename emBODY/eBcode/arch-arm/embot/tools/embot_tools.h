@@ -22,18 +22,14 @@
 #ifndef _EMBOT_TOOLS_H_
 #define _EMBOT_TOOLS_H_
 
-// - namespace embot::tools belongs to the embot (emBEDDED RObot) libray of C++11 classes and functions which are 
-// - designed to run in the icub/r1 robot's embedded environment.
-// - the objects inside this namenspace are tools used to validate behaviours in the microcontrollers inside the robot
-// - but can also be used inside icub-main classes which runs on the PC104 platform
-// - hence particular attention was put in avoiding any call to YARP or embot::sys (RTOS) or embot::hw (HW of the micro). 
-// - we also don't use in here any embot::core funtions or types to guarantee maximum portability.
+
+// - note: legacy. new code must use embot::instr (embot/instr/embot_instr.h)
 
 #include <cstdint>
 #include <vector>
 #include "embot_core.h"
 
-namespace embot { namespace tools {
+namespace embot::tools {
     
     class Histogram
     {
@@ -84,12 +80,12 @@ namespace embot { namespace tools {
         Impl *pImpl;    
     };    
     
-} } // namespace embot { namespace tools {
+} // namespace embot::tools {
 
 
 
 
-namespace embot { namespace tools {
+namespace embot::tools {
     
     // the object validates a given period expressed in micro-seconds.
     class PeriodValidator
@@ -135,7 +131,7 @@ namespace embot { namespace tools {
         Impl *pImpl;    
     };    
     
-} } // namespace embot { namespace tools {
+} // namespace embot::tools {
 
 
 

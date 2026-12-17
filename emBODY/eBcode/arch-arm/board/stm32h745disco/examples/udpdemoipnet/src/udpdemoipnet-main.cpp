@@ -126,9 +126,9 @@ static void s_initialiser(void)
 
 // for others
 #include "embot_os.h"
-#include "embot_prot_eth.h"
+#include "../../../../../embot/net/embot_net_eth.h"
 
-embot::prot::eth::IPv4 localIPaddress {10, 0, 1, 99};
+embot::net::eth::IPaddress localIPaddress {10, 0, 1, 99};
 
 static void s_init_ipnet()
 {
@@ -159,7 +159,7 @@ static void s_init_ipnet()
     ipal_cfg_any_t * ipal_cfg2use = &ipal_cfg2;
            
     embot::core::print(std::string("IPnet: @ ") + embot::core::TimeFormatter(embot::core::now()).to_string() + 
-                       " starting with IP addr " + embot::prot::eth::IPv4(ipal_cfg2.eth->eth_ip).to_string()); 
+                       " starting with IP addr " + embot::net::eth::IPaddress(ipal_cfg2.eth->eth_ip).to_string()); 
 
     // ok, we can safely initialise the IPnet
     eom_ipnet_Initialise(&eom_ipnet_Cfg,
@@ -228,7 +228,7 @@ EOaction* s_action_ethcmd {nullptr};
 
 constexpr eOipv4port_t serverPort {3333};
 constexpr uint16_t capacityofUDPpacket {1200};
-embot::prot::eth::IPv4 hostIPaddress {10, 0, 1, 104};
+embot::net::eth::IPaddress hostIPaddress {10, 0, 1, 104};
 
 constexpr embot::os::Value valueFROMsocket {1};
 
@@ -237,7 +237,7 @@ void alertserverthread(void *p)
     serverthread->setValue(valueFROMsocket);
 }
 
-bool s_connectsocket2host(const embot::prot::eth::IPv4& hostaddress, EOsocketDatagram *skt, embot::core::relTime timeout);
+bool s_connectsocket2host(const embot::net::eth::IPaddress& hostaddress, EOsocketDatagram *skt, embot::core::relTime timeout);
 
 static void serverthread_startup(embot::os::Thread *t, void *p)
 {
@@ -264,20 +264,20 @@ static void serverthread_startup(embot::os::Thread *t, void *p)
     eo_socketdtg_Open(s_skt_ethcmd, serverPort, eo_sktdir_TXRX, eobool_false, NULL, s_action_ethcmd, NULL);
     
     embot::core::print(std::string("UDP server: @ ") + embot::core::TimeFormatter(embot::core::now()).to_string() + 
-                  " a UDP socket is listening at " + embot::prot::eth::IPv4(localIPaddress).to_string() + ":" + std::to_string(serverPort) 
+                  " a UDP socket is listening at " + embot::net::eth::IPaddress(localIPaddress).to_string() + ":" + std::to_string(serverPort) 
                   ); 
 
     // we also want to connect to the host
     if(true == s_connectsocket2host(hostIPaddress, s_skt_ethcmd, 3000*embot::core::time1millisec))
     {
         embot::core::print(std::string("UDP server: @ ") + embot::core::TimeFormatter(embot::core::now()).to_string() + 
-                          " connected to host " + embot::prot::eth::IPv4(hostIPaddress).to_string() 
+                          " connected to host " + embot::net::eth::IPaddress(hostIPaddress).to_string() 
                           );    
     }
     else
     {
         embot::core::print(std::string("UDP server: @ ") + embot::core::TimeFormatter(embot::core::now()).to_string() + 
-                          " FAILED connection to host " + embot::prot::eth::IPv4(hostIPaddress).to_string() 
+                          " FAILED connection to host " + embot::net::eth::IPaddress(hostIPaddress).to_string() 
                           );  
     }    
 }
@@ -355,7 +355,7 @@ bool parser(EOpacket *rxpkt, EOpacket *txpkt)
     std::string nn = embot::core::TimeFormatter(embot::core::now()).to_string();
         
     embot::core::print(std::string("UDP server: @ ") + nn + 
-                        " received a packet from " + embot::prot::eth::IPv4(remaddr).to_string() + ":" + std::to_string(remport)
+                        " received a packet from " + embot::net::eth::IPaddress(remaddr).to_string() + ":" + std::to_string(remport)
                        );
         
     embot::core::print(std::string("size = ") + std::to_string(size) + ", string = " + std::string(reinterpret_cast<char*>(pData))
@@ -377,12 +377,12 @@ bool parser(EOpacket *rxpkt, EOpacket *txpkt)
 }
 
 // blocking call
-bool s_connectsocket2host(const embot::prot::eth::IPv4& hostaddress, EOsocketDatagram *skt, embot::core::relTime timeout)
+bool s_connectsocket2host(const embot::net::eth::IPaddress& hostaddress, EOsocketDatagram *skt, embot::core::relTime timeout)
 {
     static bool host_connected {false};
-    static embot::prot::eth::IPv4 host_ipaddress {};
+    static embot::net::eth::IPaddress host_ipaddress {};
 
-    // eOipv4addr_t and embot::prot::eth::IPv4 have the same memory layout
+    // eOipv4addr_t and embot::net::eth::IPaddress have the same memory layout
     if((false == host_connected) || (hostaddress.v != host_ipaddress.v))
     {
         host_ipaddress = hostaddress;

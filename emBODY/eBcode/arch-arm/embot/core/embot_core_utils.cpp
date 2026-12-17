@@ -24,11 +24,11 @@
 // - all the rest
 // --------------------------------------------------------------------------------------------------------------------
 
-namespace embot { namespace core { namespace utils {
+namespace embot::core::utils {
        
 
     
-}}} // namespace embot { namespace core { namespace utils {
+} // namespace embot::core::utils {
 
 
 

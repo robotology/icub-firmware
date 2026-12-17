@@ -397,7 +397,7 @@ bool s_connectsocket2host(const embot::net::eth::IPaddress& hostaddress, EOsocke
     static embot::net::eth::IPaddress host_ipaddress {};
     static bool lediswaving = false;    
 
-    // eOipv4addr_t and embot::prot::eth::IPv4 have the same memory layout
+    // eOipv4addr_t and embot::net::eth::IPaddress have the same memory layout
     if((false == host_connected) || (hostaddress.v != host_ipaddress.v))
     {
         host_ipaddress = hostaddress;

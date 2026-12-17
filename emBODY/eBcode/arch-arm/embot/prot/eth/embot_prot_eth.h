@@ -14,36 +14,18 @@
 #ifndef _EMBOT_PROT_ETH_H_
 #define _EMBOT_PROT_ETH_H_
 
+#include <cstdint>
+
 #include "embot_core.h"
-#include "embot_core_utils.h"
+// w/ its relative path so that the projects do not need embot/net in their include paths
+#include "../../net/embot_net_eth.h"
 
 
-namespace embot { namespace prot { namespace eth {
+namespace embot::prot::eth {
 
     
-    struct IPv4
-    {
-        uint32_t v {0};
-        IPv4() = default;
-        constexpr IPv4(uint32_t i) : v(i) {}
-        constexpr IPv4(uint8_t a, uint8_t b, uint8_t c, uint8_t d) : v((d<<24)|(c<<16)|(b<<8)|(a)) {}
-        constexpr IPv4(const char *str) { 
-            v = 0;
-            if(nullptr == str) { return; }
-            uint8_t a{0}; uint8_t b{0}; uint8_t c{0}; uint8_t d{0}; 
-            if(4 == std::sscanf(str, "%hhi.%hhi.%hhi.%hhi", &a, &b, &c, &d)) 
-            {
-                v = ((d<<24)|(c<<16)|(b<<8)|(a)); 
-            }    
-        }
-        constexpr char * tostring(char *s, size_t size) const { 
-            if(nullptr != s) { std::snprintf(s, size, "%d.%d.%d.%d", (v)&0xff, (v>>8)&0xff, (v>>16)&0xff, v>>24); }
-            return s;
-        }
-        std::string to_string() const {
-            return std::string(std::to_string((v)&0xff) + "." + std::to_string((v>>8)&0xff) + "." + std::to_string((v>>16)&0xff) + "." + std::to_string(v>>24));
-        }
-    };
+    // the IP address is the one of embot::net::eth
+    using IPv4 = embot::net::eth::IPaddress;
 
     using Endpoint = std::uint8_t;
     using Entity = std::uint8_t;
@@ -87,51 +69,7 @@ namespace embot { namespace prot { namespace eth {
         return ((x <= embot::core::tointegral(EP::max)) || (x == embot::core::tointegral(EP::none))) ? (static_cast<EP>(x)) : (EP::unknown);
     }
 
-#if 0
-    // this code requires c++17
-    constexpr EN getEN(ID32 id32)
-    {
-        EN en = EN::unknown;
-        EP ep = getEP(id32);
-        uint8_t x = (id32 >> 16) & 0xff;
-        auto sel = [](uint8_t v, EN m) { return ((v <= embot::core::tointegral(m)) || (v == embot::core::tointegral(EN::none))) ? (static_cast<EN>(v)) : (EN::unknown); }; 
-        switch(ep)
-        {
-            case EP::management:
-            {
-                en = sel(x, EN::mnMax);
-            } break;
-
-            case EP::motioncontrol:
-            {
-                en = sel(x, EN::mcMax);
-            } break;
-
-            case EP::analogsensors:
-            {
-                en = sel(x, EN::asMax);
-            } break;           
-
-            case EP::skin:
-            {
-                en = sel(x, EN::skMax);
-            } break;   
-
-            case EP::none:
-            {
-                en = EN::none;
-            } break;
-
-            case EP::unknown:
-            default:
-            {
-            } break;
-
-        }
-        return en;
-    }
-#else
-    // hence we use this version with a rom-mapped LUT
+    // it uses a rom-mapped LUT
     constexpr EN getEN(ID32 id32)
     {
         EN en = EN::unknown;
@@ -154,7 +92,6 @@ namespace embot { namespace prot { namespace eth {
  
         return en;
     }
-#endif
 
     constexpr Index getIndex(ID32 id32)
     {
@@ -166,7 +103,7 @@ namespace embot { namespace prot { namespace eth {
         return (id32) & 0xff;
     }
 
-}}} // namespace embot { namespace prot { namespace eth {
+} // namespace embot::prot::eth {
 
 
 #endif  // include-guard
