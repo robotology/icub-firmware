@@ -128,8 +128,8 @@ namespace embot::hw::can {
         hfdcan1.Init.RxBuffersNbr = 1;
         hfdcan1.Init.RxBufferSize = FDCAN_DATA_BYTES_8;
         hfdcan1.Init.TxEventsNbr = 0;
-        hfdcan1.Init.TxBuffersNbr = 1;
-        hfdcan1.Init.TxFifoQueueElmtsNbr = 32;
+        hfdcan1.Init.TxBuffersNbr = 0;        // not used
+        hfdcan1.Init.TxFifoQueueElmtsNbr = 4;    // few, so that after a bus interruption only few old frames are sent
         hfdcan1.Init.TxFifoQueueMode = FDCAN_TX_FIFO_OPERATION;
         hfdcan1.Init.TxElmtSize = FDCAN_DATA_BYTES_8;
         if (HAL_FDCAN_Init(&hfdcan1) != HAL_OK)

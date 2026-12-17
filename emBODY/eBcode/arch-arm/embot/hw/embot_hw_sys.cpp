@@ -67,6 +67,9 @@ namespace embot::hw::sys::DRIVER {
     std::uint32_t _random();
     void _irq_disable();
     void _irq_enable();
+    // the state is opaque and depends on the cpu: it must only be given back to _irq_restorestate()
+    std::uint32_t _irq_getstate_and_disable();
+    void _irq_restorestate(std::uint32_t state);
 }
 
 constexpr std::uint32_t maxRANDmask = 0x3ff; // 1023 
@@ -166,6 +169,13 @@ namespace embot::hw::sys {
     void irq_enable()
     {
         DRIVER::_irq_enable();
+    }
+    
+    CriticalSection::CriticalSection() : _state(DRIVER::_irq_getstate_and_disable()) {}
+    
+    CriticalSection::~CriticalSection()
+    {
+        DRIVER::_irq_restorestate(_state);
     }
        
     
@@ -460,6 +470,18 @@ namespace embot::hw::sys::DRIVER {
     {
         __enable_irq();
     }
+    
+    std::uint32_t _irq_getstate_and_disable()
+    {
+        const std::uint32_t state = __get_PRIMASK();
+        __disable_irq();
+        return state;
+    }
+
+    void _irq_restorestate(std::uint32_t state)
+    {
+        __set_PRIMASK(state);
+    }
 }
 
 #elif defined(USE_hal2_DRIVER)
@@ -555,6 +577,20 @@ namespace embot::hw::sys::DRIVER {
     {
         hal_sys_irq_enable();
     }    
+    
+    // in here we cannot use the cmsis functions, so we use the same instructions
+    std::uint32_t _irq_getstate_and_disable()
+    {
+        std::uint32_t state {0};
+        __asm volatile ("mrs %0, primask" : "=r" (state));
+        __asm volatile ("cpsid i" : : : "memory");
+        return state;
+    }
+
+    void _irq_restorestate(std::uint32_t state)
+    {
+        __asm volatile ("msr primask, %0" : : "r" (state) : "memory");
+    }
 
 } // namespace embot::hw::sys {
 
