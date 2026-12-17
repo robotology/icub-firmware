@@ -16,8 +16,9 @@ build_sgact(true)        % sgact.slx: the whole model, USER CONTROL included
 tg = sgact_deploy;       % build, load and start on the Speedgoat
 ```
 
-`build_sgact(true)` overwrites `sgact.slx`: everything drawn in the subsystems of USER CONTROL is lost. Run it only
-when there is nothing to keep.
+`build_sgact(true)` overwrites `sgact.slx`: everything drawn in the subsystems of USER CONTROL is lost, except the
+control of the modes that live in their own file `mode_<name>.slx` (a Subsystem Reference, put back by the generator:
+see `howto.modeller.md`). Run it only when there is nothing else to keep.
 
 ## After a change of sgact_panel.toml
 
@@ -28,7 +29,8 @@ when there is nothing to keep.
 | a mode w/ `impl = "simulink"` added, removed or renamed | `build_sgact_lib`, then `sgact_sync_modes`, then `sgact_deploy` |
 
 `sgact_sync_modes` adds the subsystems of the new modes and rewires USER CONTROL. It never touches what is inside the
-existing subsystems. To rename a mode w/ `impl = "simulink"`, first rename its subsystem `mode_<name>` by hand.
+existing subsystems. A new mode whose file `mode_<name>.slx` exists already gets a Subsystem Reference to it. To rename
+a mode w/ `impl = "simulink"`, first rename its subsystem `mode_<name>` by hand, and its file `mode_<name>.slx` if it has one.
 
 After a change of the TOML the panel must read the same file: its CRC travels in every request.
 

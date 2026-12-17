@@ -7,7 +7,30 @@ function sub = sl_mode_subsystem(parent, name, kind, pos)
 %   in all of them the stop is over at once (done 1): then the supervisor disables the motor_cubemars, idles the motor_macro.
 %   the control engineer replaces the blocks between the Bus Selectors and "pack sp". "pack sp" makes the bus SGACT_SP
 %   from 8 scalars: valid kp kd pos vel torque mmtarget done (see matlab/sgact_sp_default.m)
+%
+%   the control in its own file (kind is then ignored): if a subsystem file mode_<name>.slx is on the MATLAB path (put it
+%   in the folder simulink, which sgact_setup adds to the path), mode_<name> holds only a Subsystem Reference to it, so a
+%   new build_sgact(true) does not lose the control. The file has inports run (bus SGACT_RUN) and fb (bus SGACT_FB), in
+%   this order, and the outport sp (bus SGACT_SP); the Enable stays here, outside the file.
     sub = sl_enabled_subsystem(parent, ['mode_' name], pos);
+
+    ref = ['mode_' name];
+    if ~isempty(which([ref '.slx']))
+        ctrl = [sub '/control'];
+        add_block('built-in/Subsystem', ctrl, 'Position', [300 160 460 340]);
+        set_param(ctrl, 'ReferencedSubsystem', ref);
+        add_line(sub, 'run/1', 'control/1', 'autorouting', 'smart');
+        add_line(sub, 'fb/1', 'control/2', 'autorouting', 'smart');
+        add_line(sub, 'control/1', 'sp/1', 'autorouting', 'smart');
+        try
+            note = Simulink.Annotation([sub '/note']);
+            note.Text = sprintf(['mode %s: the control is in the subsystem file %s.slx (Subsystem Reference).\n', ...
+                                 'edit it there: this subsystem is remade by build_sgact(true) and sgact_sync_modes.'], name, ref);
+            note.Position = [40 600 760 640];
+        catch
+        end
+        return;
+    end
 
     % ---- what the mode reads: the parameters p(1:8) of run (SI, order of the TOML), the feedback of fb
     add_block('simulink/Signal Routing/Bus Selector', [sub '/run sel'], 'Position', [120 90 125 130]);

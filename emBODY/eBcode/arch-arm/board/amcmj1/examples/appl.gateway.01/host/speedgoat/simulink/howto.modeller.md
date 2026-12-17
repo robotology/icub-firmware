@@ -25,7 +25,43 @@ sgact.slx
 Work **only inside a `mode_<name>` subsystem**.
 
 - The blocks amc.gtw RX / TX and panel RX / TX are links to `sgact_lib.slx`, which `build_sgact_lib` regenerates.
-- `build_sgact(true)` rebuilds `sgact.slx` from scratch and **loses the content of every `mode_<name>`**. Before running it, copy the subsystems you want to keep into another model.
+- `build_sgact(true)` rebuilds `sgact.slx` from scratch and **loses the content of every `mode_<name>`**, unless the control is in its own file (next section). That is the recommended way.
+
+## The control in its own file (recommended)
+
+Put the control of a mode in a **subsystem file** `mode_<name>.slx` in the folder `simulink`, which `sgact_setup` puts on the path. The subsystem `mode_<name>` of `sgact.slx` then holds only:
+
+- the Enable;
+- the ports `run`, `fb`, `sp`;
+- a block `control`, which is a *Subsystem Reference* to that file.
+
+This has three advantages:
+
+- **The work survives a rebuild.** `build_sgact(true)` and `sgact_sync_modes` find the file (`tools/sl_mode_subsystem.m`) and put the Subsystem Reference back.
+- **It is a file of its own in git.** It does not get mixed up with the binary `sgact.slx`.
+- **`sgact.slx` changes no more** when the control changes.
+
+The file must have:
+
+- inport 1 `run`, of bus `SGACT_RUN`;
+- inport 2 `fb`, of bus `SGACT_FB`;
+- outport 1 `sp`, of bus `SGACT_SP`.
+
+Inside it, the same content as described below: Bus Selectors, the control, "pack sp".
+
+**To make it the first time**, from the subsystem that already exists:
+
+1. Open `sgact.slx` → `Controller` → `USER CONTROL` → `mode_<name>`.
+2. Select everything **except** the Enable and the ports `run`, `fb`, `sp`, then press **Ctrl+G** (create subsystem).
+3. In the new subsystem, name the ports: inport 1 `run`, inport 2 `fb`, outport 1 `sp`.
+4. Right-click on it → *Subsystem & Model Reference* → *Convert to* → *Subsystem Reference*. Save it as `mode_<name>.slx` in the folder `simulink`.
+5. Rename the block `control`, as the generator does.
+6. Save `sgact.slx`, then run `sgact_deploy`.
+
+From then on, edit only `mode_<name>.slx`.
+
+- If the mode is renamed in the TOML, rename the file too.
+- If the file is missing, the generator makes `mode_<name>` from its starting content, as before.
 
 ## The interface of a mode
 
@@ -91,7 +127,7 @@ The panel shows the parameters without any change of its own.
 
 1. Add `[modes.<name>]` to the TOML with `impl = "simulink"`, an unused `id`, `needs`, `params`, and `controlmode` if it drives the motor_macro.
 2. Run `build_sgact_lib`, then `sgact_sync_modes`. It creates `USER CONTROL/mode_<name>` from the template, which does nothing (valid 0, done 1). It wires the enable and the Merge, and it does not touch the existing subsystems.
-3. Fill the subsystem, save `sgact.slx`, then `sgact_deploy`.
+3. Fill the subsystem: better, move its content into `mode_<name>.slx` as in "The control in its own file". Save, then `sgact_deploy`.
 
 To rename a mode, first rename its subsystem by hand, then the TOML.
 
@@ -136,7 +172,7 @@ Connect its inputs to `run.phase`, `run.first`, `run.t`, `run.p` and `fb.motor_c
 
 ## Git
 
-- Commit `sgact.slx` together with the TOML and the generated `matlab/sgact_spec.m`, `sgact_modes_dispatch.m` and `sgact_modes_info.m`, which must match it.
+- Commit `sgact.slx` and the files `mode_<name>.slx` together with the TOML and the generated `matlab/sgact_spec.m`, `sgact_modes_dispatch.m` and `sgact_modes_info.m`, which must match them.
 - `sgact.slx` is binary: only one person at a time edits it.
 - `sgact_lib.slx`, `slprj/`, `sgact_sg_rtw/` and `*.slxc` stay out of git.
 - The tests (`test_golden`, `test_link`, `test_sgact_step`, `test_parity`) cover the protocol, the supervisor and the modes in `.m`. They do not cover the blocks of a `mode_<name>`: in the tests that mode is a placeholder.
