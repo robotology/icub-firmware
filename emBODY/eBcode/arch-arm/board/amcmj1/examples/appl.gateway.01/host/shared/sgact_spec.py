@@ -109,6 +109,39 @@ def find(path=None):
     raise SpecError(f"{SPEC_NAME} not found: give its path (--spec) or set SGACT_SPEC")
 
 
+# the flags of SET_MOTOR_CONFIG (0x77), as embot::prot::can::motor::polling::MotorConfig
+MOTOR_FLAG_BITS = {"qenc": 0x01, "hall": 0x02, "tsens": 0x04, "index": 0x08, "speedqe": 0x10, "verbose": 0x20}
+MOTOR_FLAG_KEYS = ("encoder", "index", "tsens", "speedqe", "verbose")
+
+
+def _motor_flags(motor):
+    """motor of [devices.motor_macro.config] -> the same table w/ flags made from the explicit keys
+    encoder = "qenc" | "hall", index (only w/ "qenc"), tsens, speedqe, verbose (booleans, default false).
+    a table w/ flags = <number> and none of those keys is taken as it is (older TOMLs)"""
+    if not isinstance(motor, dict):
+        raise SpecError("devices.motor_macro.config: motor is missing")
+    explicit = [k for k in MOTOR_FLAG_KEYS if k in motor]
+    if not explicit:
+        return motor                            # flags = <number>, checked by the caller
+    if "flags" in motor:
+        raise SpecError("devices.motor_macro.config: motor has both flags and " + ", ".join(explicit) + ": use only one way")
+    enc = motor.get("encoder")
+    if enc not in ("qenc", "hall"):
+        raise SpecError(f'devices.motor_macro.config: motor.encoder = {enc!r}: it must be "qenc" or "hall"')
+    flags = MOTOR_FLAG_BITS[enc]
+    for k in ("index", "tsens", "speedqe", "verbose"):
+        v = motor.get(k, False)
+        if not isinstance(v, bool):
+            raise SpecError(f"devices.motor_macro.config: motor.{k} must be true or false")
+        if v:
+            flags |= MOTOR_FLAG_BITS[k]
+    if motor.get("index", False) and enc != "qenc":
+        raise SpecError('devices.motor_macro.config: motor.index = true needs encoder = "qenc"')
+    out = {k: v for k, v in motor.items() if k not in MOTOR_FLAG_KEYS}
+    out["flags"] = flags
+    return out
+
+
 def load(path=None):
     path = find(path)
     with open(path, "rb") as f:
@@ -138,6 +171,7 @@ def load(path=None):
         cfg = t["devices"]["motor_macro"].get("config")
         if not isinstance(cfg, dict):
             raise SpecError("devices.motor_macro needs its [devices.motor_macro.config]")
+        cfg = dict(cfg, motor=_motor_flags(cfg.get("motor")))
         for k, (sec, key, kind, lo, hi) in enumerate(MMCFG_LAYOUT):
             try:
                 v = cfg[sec][key]

@@ -91,7 +91,7 @@ The modes:
 | `motor_cubemars_user` | 3 | motor_cubemars | simulink | user-defined blocks; as built, the MIT of its parameters |
 | `motor_macro_velocity` / `_current` / `_voltage` | 10 / 11 / 12 | motor_macro | matlab | constant velocity [deg/s] / current [A] / pwm [%] |
 | `idle` | 30 | - | matlab | all the motors stop (the motor_cubemars disabled, the motor_macro idle); the sensors go on |
-| `spark_dual_motor_actuation` | 20 | all four | simulink | the demo: both motors from the feedback of the motors and of the sensors. As built: the MIT of its parameters, the motor_macro at 0 deg/s (speedvoltage); `forfutureuse`: a float for later |
+| `spark_dual_motor_actuation` | 20 | motor_cubemars, motor_macro, sensor_torque | simulink | the demo: both motors from the feedback of the motors and of the sensors. As built: the MIT of its parameters, the motor_macro at 0 deg/s (speedvoltage); `forfutureuse`: a float for later |
 
 The parameters of the MIT are always in the order pos vel kp kd torque.
 

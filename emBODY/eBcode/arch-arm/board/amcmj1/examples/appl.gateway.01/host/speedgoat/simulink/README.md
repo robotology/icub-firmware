@@ -37,7 +37,8 @@ Inside the Controller (all at the same rate, `TS` of `matlab/sgact_const.m`, now
 - **SUP-A** (`matlab/sgact_sup_a.m`): the requests init / deinit / start / stop, the watchdogs, the state machine, the rpc.
   It says which mode runs and in which phase in the bus `run`.
 - **USER CONTROL**: the place of the control engineer. One enabled subsystem per mode: `standard modes` holds the modes
-  w/ `impl = "matlab"` (`matlab/sgact_mode_<name>.m`), and `mode_<name>` is a mode w/ `impl = "simulink"`, made of blocks.
+  w/ `impl = "matlab"` (`matlab/sgact_mode_<name>.m`), and `mode_<name>` is a mode w/ `impl = "simulink"`, made of blocks,
+  better kept in its own subsystem file `mode_<name>.slx` (a Subsystem Reference: see `howto.modeller.md`).
   Only the subsystem of the running mode is enabled (its states reset at the enable); the Merge gives the bus `sp`.
 - **SUP-B** (`matlab/sgact_sup_b.m`): the gate. The MIT reaches the motor_cubemars only if it is initialised, the target the
   motor_macro only while a mode w/ a controlmode runs or stops. When no mode runs, nothing: the motor_cubemars is disabled.
@@ -93,6 +94,8 @@ drives the motor_macro ("current", "speedvoltage" or "openloop"). Its `impl` say
    `mode_spark_dual_motor_actuation` start w/ a working content (`tools/sl_mode_kind.m`): the MIT of the parameters
    `p(1:5) = pos vel kp kd torque`; the second also selects all the feedback (both motors, sensor_torque, sensor_position)
    and gives 0 rad/s to the motor_macro. At the end of the stop SUP-A disables the motor_cubemars and idles the motor_macro.
+   Better: move the content into the subsystem file `mode_<name>.slx` (`howto.modeller.md`), so that `build_sgact(true)`
+   does not lose it.
 4. Remove a mode: delete its section in the TOML and its subsystem; `sgact_sync_modes` warns about orphans.
 
 **impl = "matlab"** (the standard modes, run by the subsystem `standard modes`):
@@ -114,7 +117,8 @@ subsystem.
 |---|---|
 | `howto.generate.md`, `howto.modeller.md` | what to run after a change; how the control engineer puts a control in a `mode_<name>` |
 | `build_sgact_lib.m` | generates `sgact_spec.m`, then creates `sgact_lib.slx` (the four I/O blocks). Run it again at every change of the TOML, of the protocol, or of `sgact_netcfg.m` |
-| `build_sgact.m` | creates `sgact.slx` **once**; `build_sgact(true)` overwrites it (and the subsystems of USER CONTROL) |
+| `build_sgact.m` | creates `sgact.slx` **once**; `build_sgact(true)` overwrites it (and the subsystems of USER CONTROL, except a Subsystem Reference to a `mode_<name>.slx`) |
+| `mode_<name>.slx` | optional: the control of a mode w/ impl = simulink in its own subsystem file (inports `run`, `fb`; outport `sp`), referenced by `mode_<name>` |
 | `sgact_sync_modes.m` | after a change of the modes w/ impl = simulink: adds the missing `mode_<name>` to USER CONTROL and wires them |
 | `sgact_setup.m`, `sgact_deploy.m` | path, check of the spec, bus objects; slbuild + load + start |
 | `matlab/sgact_sup_a.m`, `sgact_sup_b.m` | the supervisor, in two: SUP-A (requests, state machine, rpc), SUP-B (the gate) |
@@ -130,7 +134,7 @@ subsystem.
 | `matlab/sgact_step.m` | the whole chain in one call, for the tests |
 | `tools/gen_sgact_spec.py` | the generator: TOML → `matlab/sgact_spec.m`, `sgact_modes_dispatch.m`. It reads the TOML w/ `host/shared/sgact_spec.py` |
 | `tools/make_golden.py` | writes `tests/golden.txt` w/ the Python codecs of `host/shared`; `state_cpp` comes from the firmware (`appl.gateway.01/test/host`) |
-| `tools/sgact_gen_spec.m`, `sgact_crc32.m`, `sl_*.m` | generator call and CRC check; helpers of the build scripts (`sl_enabled_subsystem`, `sl_mode_subsystem`, `sl_mode_kind`, `sl_user_control_wire`: USER CONTROL) |
+| `tools/sgact_gen_spec.m`, `sgact_crc32.m`, `sl_*.m` | generator call and CRC check; helpers of the build scripts (`sl_enabled_subsystem`, `sl_mode_subsystem` (a Subsystem Reference if `mode_<name>.slx` exists), `sl_mode_kind`, `sl_user_control_wire`: USER CONTROL) |
 | `tests/test_golden.m` | the bytes must match `golden.txt`: MATLAB = Python = C++ |
 | `tests/test_link.m` | the I/O blocks and the buses: fields, classes, sizes, decoding, periods |
 | `tests/test_sgact_step.m` | the whole chain with real bytes against a fake amc.gtw (`fake_amcgtw.m`), the motor_macro included |

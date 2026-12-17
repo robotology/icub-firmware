@@ -14,7 +14,8 @@ in two columns.
 
 What you do:
 - **devices**: tick motor_cubemars, sensor_torque, motor_macro, sensor_position, then **INIT** or **DEINIT**. The config of the motor_macro comes from the
-  TOML: change it in its fields before INIT if you want (red: not valid), *TOML values* puts back the ones of the file.
+  TOML (`[devices.motor_macro.config]`: the flags of the motor as `encoder = "qenc"` or `"hall"`, `index`, `tsens`, `speedqe`,
+  `verbose`): change it in its fields before INIT if you want (red: not valid), *TOML values* puts back the ones of the file.
 - **mode**: choose it, set its parameters and a duration (0 = until stop), then **START** and **STOP**. The parameters of
   the running mode can be changed while it runs (Enter, or leaving the field). A parameter w/ min = max in the TOML is
   shown and cannot be changed (e.g. the MIT of motor_cubemars_idle).

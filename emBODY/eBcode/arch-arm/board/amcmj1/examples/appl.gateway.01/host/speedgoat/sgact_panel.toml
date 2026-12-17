@@ -51,14 +51,17 @@ help = "the position sensor of the joint (SPI encoder read by amc.gtw every 1 ms
 # the config of the motor_macro. The panel shows it (it can be changed there before INIT) and sends it in every CTL; at the
 # init of the motor_macro sgact gives it to amc.gtw: run<OPmotorPIDS> and run<OPmotorSETUP>, which forwards it to amc.mot.
 # amc.mot accepts a control mode other than idle only after all of it.
-# THE VALUES BELOW ARE PLACEHOLDERS: put the ones of your motor.
+# THE VALUES BELOW ARE THOSE OF THE MACROMOTOR OF THE BENCH (2026-12): put the ones of your motor.
 [devices.motor_macro.config]
-current_pid = { kp = 1.0, ki = 0.1, kd = 0.0 }
-velocity_pid = { kp = 0.5, ki = 0.05, kd = 0.0 }
-current_limits = { nominal = 1.0, peak = 2.0, overload = 3.0 }        # [A]
-# SET_MOTOR_CONFIG (0x77). flags: 0x01 HAS_QE, 0x02 HAS_HALL, 0x04 HAS_TSENS, 0x08 USE_INDEX, 0x10 HAS_SPEED_QE, 0x20 ENA_VERBOSE
-# rotencres, rotindexoff: int16. poles, entlr: uint8
-motor = { flags = 0x03, rotencres = 4096, rotindexoff = 0, poles = 8, entlr = 0 }
+current_pid = { kp = 0.31, ki = 200.0, kd = 0.0 }
+velocity_pid = { kp = 0.0001, ki = 0.0007, kd = 0.0 }
+current_limits = { nominal = 5.0, peak = 6.0, overload = 8.0 }        # [A]
+# SET_MOTOR_CONFIG (0x77): its flags are made from encoder, index, tsens, speedqe, verbose
+#   encoder: "qenc" (HAS_QE 0x01) or "hall" (HAS_HALL 0x02); index (USE_INDEX 0x08): only w/ "qenc"
+#   tsens (HAS_TSENS 0x04), speedqe (HAS_SPEED_QE 0x10), verbose (ENA_VERBOSE 0x20): true or false
+# rotencres, rotindexoff: int16 (rotindexoff -1: offset search, else index homing w/ that offset). poles, entlr: uint8
+# (an inline table must stay on one line: TOML 1.0)
+motor = { encoder = "qenc", index = true, tsens = false, speedqe = false, verbose = false, rotencres = -3760, rotindexoff = 338, poles = 20, entlr = 0 }
 
 # the four requests. Each one is independent: none of them triggers another one
 [actions]
@@ -172,7 +175,7 @@ params = []
 
 [modes.spark_dual_motor_actuation]
 id = 20
-needs = ["motor_cubemars", "motor_macro", "sensor_torque", "sensor_position"]
+needs = ["motor_cubemars", "motor_macro", "sensor_torque"]
 controlmode = "speedvoltage"
 impl = "simulink"
 help = "the demo: both motors from the feedback of the motors and of the sensors. Simulink blocks in Controller/USER CONTROL/mode_spark_dual_motor_actuation. as built: the MIT of the parameters, motor_macro at 0 deg/s. stop: disable, idle"

@@ -36,9 +36,9 @@ from panelkit import Plot, Tooltip, Worker     # noqa: E402
 PLOT_SECONDS = 10.0
 STALE_S = 0.5                                   # no new state for longer: the feedback is old
 
-# used if sgact_panel.toml is not found: the placeholders of that file
-FALLBACK = {"curkp": 1.0, "curki": 0.1, "curkd": 0.0, "velkp": 0.5, "velki": 0.05, "velkd": 0.0,
-            "nominal": 1.0, "peak": 2.0, "overload": 3.0, "flags": 0x03, "poles": 8, "entlr": 0, "rotencres": 4096, "rotindexoff": 0}
+# used if sgact_panel.toml is not found: the values of that file (flags 0x09: qenc + index)
+FALLBACK = {"curkp": 0.31, "curki": 200.0, "curkd": 0.0, "velkp": 0.0001, "velki": 0.0007, "velkd": 0.0,
+            "nominal": 5.0, "peak": 6.0, "overload": 8.0, "flags": 0x09, "poles": 20, "entlr": 0, "rotencres": -3760, "rotindexoff": 338}
 
 # the order of sgact_spec.MMCFG_NAMES -> the names of MOTORpids / MOTORsetup
 MMCFG_TO_FIELDS = ("curkp", "curki", "curkd", "velkp", "velki", "velkd", "nominal", "peak", "overload", "flags", "poles", "entlr",
