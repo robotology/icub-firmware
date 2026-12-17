@@ -90,6 +90,7 @@ void Trajectory_set_pos_raw(Trajectory *o, float p0)
     o->vTimer = o->vT = 0.0f;
     
     o->bVelocityMove = FALSE;
+    o->target_vel = 0.0f;
 }
 
 void Trajectory_set_vel_raw(Trajectory *o, float v0)

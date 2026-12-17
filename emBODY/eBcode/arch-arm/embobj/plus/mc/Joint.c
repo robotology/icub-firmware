@@ -325,6 +325,7 @@ void Joint_update_status_reference(Joint* o)
         case eomc_controlmode_idle:
         case eomc_controlmode_notConfigured:
         case eomc_controlmode_configured:
+            o->eo_joint_ptr->status.target.trgt_velocity = 0.0f;
             break;
         
         case eomc_controlmode_mixed:
@@ -512,6 +513,13 @@ BOOL Joint_check_faults(Joint* o)
         {
             o->fault_state.bits.velocity_ref_timeout = TRUE;
             o->control_mode = eomc_controlmode_hwFault;
+            #if defined(MC_use_embot_app_mc_Trajectory)  
+                o->traj->stopvel();
+            #endif
+            #if defined(MC_use_Trajectory)                
+                Trajectory_velocity_stop(&o->trajectory);
+            #endif
+            o->eo_joint_ptr->status.target.trgt_velocity = 0.0f;      
         }
     }
     else if (o->control_mode == eomc_controlmode_current)
@@ -811,17 +819,6 @@ CTRL_UNITS Joint_do_pwm_or_current_control(Joint* o)
         }
         case eomc_controlmode_velocity:
         case eomc_controlmode_mixed:
-        {
-            if (WatchDog_check_expired(&o->vel_ref_wdog))
-            {
-#if defined(MC_use_embot_app_mc_Trajectory)  
-                o->traj->stopvel();
-#endif
-#if defined(MC_use_Trajectory)                
-                Trajectory_velocity_stop(&o->trajectory);
-#endif                
-            }
-        }
         case eomc_controlmode_direct:
         case eomc_controlmode_position:
         case eomc_controlmode_calib:
@@ -1013,15 +1010,6 @@ CTRL_UNITS Joint_do_vel_control(Joint* o)
         case eomc_ctrlmval_velocity_pos:
         case eomc_controlmode_velocity: //
         case eomc_controlmode_vel_direct:
-            if (WatchDog_check_expired(&o->vel_ref_wdog))
-            {               
-#if defined(MC_use_embot_app_mc_Trajectory)
-                o->traj->stopvel();
-#endif 
-#if defined(MC_use_Trajectory)                
-                Trajectory_velocity_stop(&o->trajectory);
-#endif                 
-            }
         case eomc_controlmode_direct:
         case eomc_controlmode_position:
         {
@@ -1349,8 +1337,6 @@ static BOOL Joint_set_pos_ref_in_calib(Joint* o, CTRL_UNITS pos_ref, CTRL_UNITS 
 
 BOOL Joint_set_vel_ref(Joint* o, CTRL_UNITS vel_ref, CTRL_UNITS acc_ref)
 {    
-    WatchDog_rearm(&o->vel_ref_wdog);
-    
     if ((o->control_mode != eomc_controlmode_vel_direct) &&
         (o->control_mode != eomc_controlmode_velocity) && //
         (o->control_mode != eomc_controlmode_velocity_pos) &&    
@@ -1359,6 +1345,8 @@ BOOL Joint_set_vel_ref(Joint* o, CTRL_UNITS vel_ref, CTRL_UNITS acc_ref)
         return FALSE;
     }
     
+    WatchDog_rearm(&o->vel_ref_wdog);
+
     LIMIT(vel_ref, o->vel_max);
     LIMIT(acc_ref, o->acc_max);
  
@@ -1398,14 +1386,14 @@ BOOL Joint_set_vel_ref(Joint* o, CTRL_UNITS vel_ref, CTRL_UNITS acc_ref)
 }
 
 BOOL Joint_set_vel_raw(Joint* o, CTRL_UNITS vel_ref)
-{
-    WatchDog_rearm(&o->vel_ref_wdog);
-    
+{   
     if (o->control_mode != eomc_controlmode_vel_direct)
     {
         return FALSE;
     }
     
+    WatchDog_rearm(&o->vel_ref_wdog);
+
     LIMIT(vel_ref, o->vel_max);
  
     o->vel_ref = vel_ref;

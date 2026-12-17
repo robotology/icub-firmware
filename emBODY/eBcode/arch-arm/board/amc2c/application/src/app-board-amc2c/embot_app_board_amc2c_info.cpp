@@ -39,9 +39,9 @@ namespace embot::app::board::amc2c::info {
     {
         embot::app::boards::Board::amc2c,
         {embot::app::msg::BUS::icc1, address},
-        {4, 0, 0, 0},  // application version
+        {4, 1, 0, 0},  // application version
         {2, 0},         // protocol version
-        {2026, embot::app::eth::Month::Nov, embot::app::eth::Day::seventeen, 13, 21}
+        {2026, embot::app::eth::Month::Dec, embot::app::eth::Day::sixteen, 15, 33}
     };
     
     constexpr embot::app::msg::Location icclocation {signature.location};
@@ -57,9 +57,9 @@ namespace embot::app::board::amc2c::info {
     {
         embot::app::boards::Board::amcbldc,
         {embot::app::msg::BUS::can2, address},
-        {4, 0, 0, 0},  // application version
+        {4, 1, 0, 0},  // application version
         {2, 0},         // protocol version
-        {2026, embot::app::eth::Month::Nov, embot::app::eth::Day::seventeen, 13, 21}
+        {2026, embot::app::eth::Month::Dec, embot::app::eth::Day::sixteen, 15, 33}
     };
     
     constexpr embot::app::msg::Location canlocation {signature.location};
