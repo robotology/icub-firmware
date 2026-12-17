@@ -122,15 +122,19 @@ bool embot::app::theCANboardInfo::synch(embot::prot::can::Board type, embot::pro
     }
     else if((strd.boardtype != static_cast<std::uint8_t>(type)) || (version.major != strd.bootloaderVmajor) || (version.minor != strd.bootloaderVminor))
     {
-        // make sure that the board type is the one we want. with the address we give
-        strd.boardtype = static_cast<std::uint8_t>(type);
-        strd.canaddress = adr;  
+        // the address and info32 belong to the user: we set the default values only if the board type changes, 
+        // so that an update of the bootloader keeps them
+        if(strd.boardtype != static_cast<std::uint8_t>(type))
+        {
+            strd.boardtype = static_cast<std::uint8_t>(type);
+            strd.canaddress = adr;
+            if(nullptr != defInfo32)
+            {
+                std::memmove(strd.info32, defInfo32, sizeof(strd.info32));
+            }
+        }
         strd.bootloaderVmajor = version.major;
         strd.bootloaderVminor = version.minor;
-        if(nullptr != defInfo32)
-        {
-            std::memmove(strd.info32, defInfo32, sizeof(strd.info32));
-        }
         
         ret = set(strd);        
     }
