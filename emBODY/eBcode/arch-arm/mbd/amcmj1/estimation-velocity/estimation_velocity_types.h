@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'estimation_velocity'.
 //
 // Model version                  : 8.11
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Tue Oct 20 12:02:28 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 14:51:08 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -29,16 +29,6 @@ typedef enum {
 } EstimationVelocityModes;
 
 #endif
-
-#ifndef STRUCT_DSP_SIMULINK_QRSOLVER_ESTIMATION_VELOCITY_T
-#define STRUCT_DSP_SIMULINK_QRSOLVER_ESTIMATION_VELOCITY_T
-
-struct dsp_simulink_QRSolver_estimation_velocity_T
-{
-  int32_T isInitialized;
-};
-
-#endif                    // STRUCT_DSP_SIMULINK_QRSOLVER_ESTIMATION_VELOCITY_T
 #endif                                 // ESTIMATION_VELOCITY_TYPES_H_
 
 //

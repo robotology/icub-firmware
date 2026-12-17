@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'estimation_velocity'.
 //
 // Model version                  : 8.11
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Thu Oct 16 10:36:40 2025
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:06:52 2026
 //
 #include "rtwtypes.h"
 #include "rt_hypotf.h"
@@ -29,7 +29,7 @@ real32_T rt_hypotf(real32_T u0, real32_T u1)
     b /= a;
     y = std::sqrt(b * b + 1.0F) * a;
   } else {
-    y = a * 1.41421354F;
+    y = a * 1.4142135F;
   }
 
   return y;

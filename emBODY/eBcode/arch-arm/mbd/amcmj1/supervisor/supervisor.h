@@ -7,9 +7,9 @@
 //
 // Code generated for Simulink model 'supervisor'.
 //
-// Model version                  : 6.7
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Wed Dec  9 13:55:04 2026
+// Model version                  : 6.16
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 14:51:04 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -44,6 +44,7 @@ struct DW_supervisor_f_T {
   real_T tzeroalign;                   // '<Root>/Supervisor'
   real_T v_threshold;                  // '<Root>/Supervisor'
   real_T trajectoryVelocity;           // '<Root>/Supervisor'
+  real_T watchdog;                     // '<Root>/Supervisor'
   real32_T diff_index;                 // '<Root>/Supervisor'
   int32_T sfEvent;                     // '<Root>/Supervisor'
   uint32_T temporalCounter_i1;         // '<Root>/Supervisor'

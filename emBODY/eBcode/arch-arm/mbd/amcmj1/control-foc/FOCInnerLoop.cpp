@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'control_foc'.
 //
 // Model version                  : 10.9
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Tue Oct 20 12:02:26 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 14:50:57 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M

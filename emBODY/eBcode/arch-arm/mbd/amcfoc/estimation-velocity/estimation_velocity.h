@@ -8,16 +8,16 @@
 // Code generated for Simulink model 'estimation_velocity'.
 //
 // Model version                  : 8.11
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Thu Oct 16 10:36:40 2025
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:06:52 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef estimation_velocity_h_
-#define estimation_velocity_h_
+#ifndef ESTIMATION_VELOCITY_H_
+#define ESTIMATION_VELOCITY_H_
 #include "rtwtypes.h"
 #include "estimation_velocity_types.h"
 
@@ -27,7 +27,6 @@ struct DW_estimation_velocity_f_T {
   real32_T DelayLine_Buff[15];         // '<S2>/Delay Line'
   int32_T DelayLine_BUFF_OFFSET;       // '<S2>/Delay Line'
   uint32_T CircBufIdx;                 // '<S3>/Delay'
-  dsp_simulink_QRSolver_estimation_velocity_T obj;// '<S4>/QR Solver'
   boolean_T objisempty;                // '<S4>/QR Solver'
 };
 
@@ -72,7 +71,7 @@ extern void estimation_velocity(const EstimationVelocityModes
 //  '<S6>'   : 'estimation_velocity/If Action Subsystem1/Least Squares Polynomial Fit/Check Signal Attributes1'
 //  '<S7>'   : 'estimation_velocity/If Action Subsystem1/Least Squares Polynomial Fit/Check Signal Attributes2'
 
-#endif                                 // estimation_velocity_h_
+#endif                                 // ESTIMATION_VELOCITY_H_
 
 //
 // File trailer for generated code.

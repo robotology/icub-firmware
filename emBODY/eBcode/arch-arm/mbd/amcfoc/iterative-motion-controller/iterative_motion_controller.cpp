@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'iterative_motion_controller'.
 //
 // Model version                  : 5.33
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Mon Oct 20 14:53:33 2025
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:08:03 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -61,7 +61,7 @@ ActuatorConfiguration AmcfocInitConf[2] = { {
         ControlModes_Velocity,
         3.0F,
         -3.0F,
-        20.0F,
+        10.0F,
         10.0F,
         0.0F,
         0.0F,
@@ -107,8 +107,15 @@ ActuatorConfiguration AmcfocInitConf[2] = { {
       0.0F,
       0.0F,
       0.0F,
-      true,
+      false,
       ReferenceEncoder_Motor
+    },
+
+    {
+      20.0,
+      10.0,
+      100.0,
+      1.0
     }
   }, { {
       60000.0F,
@@ -183,8 +190,15 @@ ActuatorConfiguration AmcfocInitConf[2] = { {
       0.0F,
       0.0F,
       0.0F,
-      true,
+      false,
       ReferenceEncoder_Motor
+    },
+
+    {
+      20.0,
+      10.0,
+      100.0,
+      1.0
     }
   } } ;                                // Variable: AmcfocInitConf
                                           //  Referenced by: '<Root>/Constant'
@@ -217,6 +231,7 @@ void AMCFOC_step_FOC(void)             // Sample time: [4.5e-05s, 0.0s]
 {
   // local block i/o variables
   SensorsData rtb_ProcessSensors;
+  FOCOutputs rtb_FOC;
 
   // local scratch DWork variables
   int32_T ForEach_itr;
@@ -315,8 +330,7 @@ void AMCFOC_step_FOC(void)             // Sample time: [4.5e-05s, 0.0s]
     control_foc(&rtb_ProcessSensors,
                 &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
                 RateTransition1, &rtb_TmpRTBAtFOCInport3,
-                &rtb_TmpRTBAtFOCInport4,
-                &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].FOC,
+                &rtb_TmpRTBAtFOCInport4, &rtb_FOC,
                 &(iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
                   FOC_InstanceData.rtb),
                 &(iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
@@ -347,20 +361,17 @@ void AMCFOC_step_FOC(void)             // Sample time: [4.5e-05s, 0.0s]
     switch (wrBufIdx) {
      case 0:
       iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
-        RateTransition2_Buf0 =
-        iterative_motion_controller_DW.CoreSubsys[ForEach_itr].FOC;
+        RateTransition2_Buf0 = rtb_FOC;
       break;
 
      case 1:
       iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
-        RateTransition2_Buf1 =
-        iterative_motion_controller_DW.CoreSubsys[ForEach_itr].FOC;
+        RateTransition2_Buf1 = rtb_FOC;
       break;
 
      case 2:
       iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
-        RateTransition2_Buf2 =
-        iterative_motion_controller_DW.CoreSubsys[ForEach_itr].FOC;
+        RateTransition2_Buf2 = rtb_FOC;
       break;
     }
 
@@ -412,8 +423,7 @@ void AMCFOC_step_FOC(void)             // Sample time: [4.5e-05s, 0.0s]
     // ForEachSliceAssignment generated from: '<S1>/FOCOutputs' incorporates:
     //   ModelReference generated from: '<S1>/FOC'
 
-    rtb_ImpAsg_InsertedFor_FOCOutputs_at_inport_0[ForEach_itr] =
-      iterative_motion_controller_DW.CoreSubsys[ForEach_itr].FOC;
+    rtb_ImpAsg_InsertedFor_FOCOutputs_at_inport_0[ForEach_itr] = rtb_FOC;
   }
 
   // End of Outputs for SubSystem: '<Root>/Iterative Motion Controller'
@@ -429,6 +439,9 @@ void AMCFOC_step_FOC(void)             // Sample time: [4.5e-05s, 0.0s]
 // Model step function for TID2
 void AMCFOC_step_Time_1ms(void)        // Sample time: [0.001s, 0.0s]
 {
+  // local block i/o variables
+  FOCSlowInputs rtb_MotionController_o4;
+
   // local scratch DWork variables
   int32_T ForEach_itr;
   ActuatorConfiguration
@@ -613,9 +626,7 @@ void AMCFOC_step_Time_1ms(void)        // Sample time: [0.001s, 0.0s]
                 MotionController_o1,
                 &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].Flags_a,
                 &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
-                ConfigurationParameters,
-                &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
-                MotionController_o4,
+                ConfigurationParameters, &rtb_MotionController_o4,
                 &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
                 SensorsDataCalibration,
                 &(iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
@@ -760,8 +771,7 @@ void AMCFOC_step_Time_1ms(void)        // Sample time: [0.001s, 0.0s]
 
     rtw_mutex_unlock();
     iterative_motion_controller_DW.CoreSubsys[ForEach_itr]
-      .RateTransition1_Buf[wrBufIdx] =
-      iterative_motion_controller_DW.CoreSubsys[ForEach_itr].MotionController_o4;
+      .RateTransition1_Buf[wrBufIdx] = rtb_MotionController_o4;
     iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
       RateTransition1_LstBufWR = wrBufIdx;
 
@@ -875,112 +885,9 @@ void AMCFOC_initialize(void)
   {
     // local scratch DWork variables
     int32_T ForEach_itr;
-    static const FOCSlowInputs tmp = { { { 0.0F,// environment_temperature
-          0.0F,                        // current_rms_lambda
-          EstimationVelocityModes_Disabled,// velocity_est_mode
-          0U                           // velocity_est_window
-        }                              // estimation
-      },                               // global_configuration
-
-      { { 0.0F,                        // jntVelMax
-          0.0F,                        // motorNominalCurrents
-          0.0F,                        // motorPeakCurrents
-          0.0F,                        // motorOverloadCurrents
-          0U,                          // motorPwmLimit
-          0.0F                         // motorCriticalTemperature
-        },                             // thresholds
-
-        { { ControlModes_NotConfigured,// type
-            0.0F,                      // OutMax
-            0.0F,                      // OutMin
-            0.0F,                      // P
-            0.0F,                      // I
-            0.0F,                      // D
-            0.0F,                      // N
-            0.0F,                      // I0
-            0.0F,                      // D0
-            0U                         // shift_factor
-          },                           // currentPID
-
-          { ControlModes_NotConfigured,// type
-            0.0F,                      // OutMax
-            0.0F,                      // OutMin
-            0.0F,                      // P
-            0.0F,                      // I
-            0.0F,                      // D
-            0.0F,                      // N
-            0.0F,                      // I0
-            0.0F,                      // D0
-            0U                         // shift_factor
-          },                           // velocityPID
-
-          { ControlModes_NotConfigured,// type
-            0.0F,                      // OutMax
-            0.0F,                      // OutMin
-            0.0F,                      // P
-            0.0F,                      // I
-            0.0F,                      // D
-            0.0F,                      // N
-            0.0F,                      // I0
-            0.0F,                      // D0
-            0U                         // shift_factor
-          }                            // positionPID
-        },                             // pids
-
-        { { false,                     // enable_verbosity
-            false,                     // has_hall_sens
-            false,                     // has_quadrature_encoder
-            false,                     // has_speed_quadrature_encoder
-            false,                     // has_temperature_sens
-            0U,                        // encoder_tolerance
-            0U,                        // pole_pairs
-            0,                         // rotor_encoder_resolution
-            0,                         // rotor_index_offset
-            false                      // use_index
-          },                           // externals
-          0.0F,                        // Kbemf
-          0.0F,                        // Rphase
-          0.0F,                        // Imin
-          0.0F,                        // Imax
-          0.0F,                        // Vmax
-          0.0F,                        // resistance
-          0.0F,                        // inductance
-          0.0F,                        // thermal_resistance
-          0.0F,                        // thermal_time_constant
-          0.0F,                        // hall_sensors_offset
-          false,                       // hall_sensors_swapBC
-          ReferenceEncoder_Motor       // reference_encoder
-        }                              // motor
-      },                               // actuator_configuration
-
-      { 0.0F,                          // rotor_velocity
-        0.0F,                          // Iq_filtered
-        0.0F,                          // motor_temperature
-        0.0F                           // joint_velocity
-      },                               // estimated_data
-
-      { 0.0F,                          // trajectory_time
-        0.0F,                          // position
-        0.0F,                          // velocity
-        0.0F,                          // current
-        0.0F                           // voltage
-      },                               // targets
-
-      { false,                         // vel_en
-        false,                         // cur_en
-        false,                         // out_en
-        false,                         // pid_reset
-        0.0F,                          // motorcurrent
-        0.0F                           // current_limiter
-      }                                // control_outer_outputs
-    };
 
     // SystemInitialize for Iterator SubSystem: '<Root>/Iterative Motion Controller' 
     for (ForEach_itr = 0; ForEach_itr < 2; ForEach_itr++) {
-      // SystemInitialize for RateTransition: '<S1>/Rate Transition1'
-      iterative_motion_controller_DW.CoreSubsys[ForEach_itr].RateTransition1 =
-        tmp;
-
       // Start for RateTransition: '<S1>/Rate Transition1'
       rtw_mutex_init();
 
@@ -1016,8 +923,6 @@ void AMCFOC_initialize(void)
         (&iterative_motion_controller_DW.CoreSubsys[ForEach_itr].Flags_a,
          &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
          ConfigurationParameters,
-         &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
-         MotionController_o4,
          &iterative_motion_controller_DW.CoreSubsys[ForEach_itr].
          SensorsDataCalibration,
          &(iterative_motion_controller_DW.CoreSubsys[ForEach_itr].

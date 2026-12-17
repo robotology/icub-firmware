@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'can_decoder'.
 //
 // Model version                  : 11.0
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Jul  9 10:00:28 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:13:13 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -17,8 +17,8 @@
 // Validation result: Not run
 //
 #include "can_decoder.h"
-#include "rtwtypes.h"
 #include "can_decoder_types.h"
+#include "rtwtypes.h"
 #include <cstring>
 #include <stddef.h>
 #include "rtw_defines.h"
@@ -27,105 +27,118 @@
 const int32_T can_decoder_CALL_EVENT = -1;
 const uint8_T can_decoder_IN_Event_Error = 1U;
 const uint8_T can_decoder_IN_Home = 1U;
-const uint8_T can_decoder_IN_Home_a = 2U;
+const uint8_T can_decoder_IN_Home_k = 2U;
 const int32_T can_decoder_event_ev_error_mode_unrecognized = 50;
 const int32_T can_decoder_event_ev_error_pck_malformed = 99;
 const int32_T can_decoder_event_ev_error_pck_not4us = 120;
 
 // Forward declaration for local functions
-static void can_decoder_ErrorHandler(boolean_T rtu_pck_available,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+static void can_decoder_ErrorHandler(boolean_T rtu_pck_available, CANErrorTypes *
+  rty_error_type, DW_DecodingLogic_can_decoder_T *localDW);
 static boolean_T can_decoder_isPayloadValid(uint8_T expected_size, boolean_T
   rtu_pck_available, const BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T
-  rtu_CAN_ID_DST, B_DecodingLogic_can_decoder_T *localB,
-  DW_DecodingLogic_can_decoder_T *localDW);
+  rtu_CAN_ID_DST, CANErrorTypes *rty_error_type, DW_DecodingLogic_can_decoder_T *
+  localDW);
 static boolean_T can_decoder_is_controlmode_recognized(int32_T mode);
 static ControlModes can_decoder_convertMode(MCControlModes MCMode);
 static void can_decoder_SetControlMode(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, ControlModes
+  *rty_msg_set_control_mode, CANErrorTypes *rty_error_type, EventTypes
+  *rty_event_type, DW_DecodingLogic_can_decoder_T *localDW);
 static int16_T can_decoder_merge_2bytes_signed(uint16_T bl, uint16_T bh);
 static uint16_T can_decoder_merge_2bytes_unsigned(uint16_T bl, uint16_T bh);
 static void can_decoder_SetCurrentLimits(boolean_T rtu_pck_available, const
   BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+  SupervisorInputLimits *rty_msg_set_current_limit, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, DW_DecodingLogic_can_decoder_T
+  *localDW);
 static void can_decoder_SetMotorConfig(boolean_T rtu_pck_available, const
   BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+  MotorConfigurationExternal *rty_msg_set_motor_config, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, DW_DecodingLogic_can_decoder_T
+  *localDW);
 static void can_decoder_SetCurrentPID(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, PID *rty_msg_set_pid,
+  CANErrorTypes *rty_error_type, EventTypes *rty_event_type,
+  DW_DecodingLogic_can_decoder_T *localDW);
 static void can_decoder_SetVelocityPID(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, PID *rty_msg_set_pid,
+  CANErrorTypes *rty_error_type, EventTypes *rty_event_type,
+  DW_DecodingLogic_can_decoder_T *localDW);
 static void can_decoder_SetPositionPID(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, PID *rty_msg_set_pid,
+  CANErrorTypes *rty_error_type, EventTypes *rty_event_type,
+  DW_DecodingLogic_can_decoder_T *localDW);
 static void can_decoder_merge_4bytes_single(const uint8_T d[8], real32_T sw[2]);
 static void can_decoder_unpack_hall_config(const uint8_T d[8], real32_T
   hall_data[2]);
 static void can_decoder_SetMotorParameter(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, MotorConfigurationExtSet
+  *rty_msg_set_motor_config_extra, DW_DecodingLogic_can_decoder_T *localDW);
 static real32_T can_decoder_hexHalfToSingle(uint16_T hex);
 static void can_decoder_decode_pos_vel(const uint8_T payload[8], real32_T
   *target_pos, real32_T *target_vel);
 static void can_decoder_Set(const BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T
-  rtu_CAN_ID_DST, B_DecodingLogic_can_decoder_T *localB,
+  rtu_CAN_ID_DST, Targets *rty_msg_desired_targets, EventTypes *rty_event_type,
   DW_DecodingLogic_can_decoder_T *localDW);
 static void can_decoder_SetCommand(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW);
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, ControlModes
+  *rty_msg_set_control_mode, SupervisorInputLimits *rty_msg_set_current_limit,
+  Targets *rty_msg_desired_targets, PID *rty_msg_set_pid,
+  MotorConfigurationExternal *rty_msg_set_motor_config, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, MotorConfigurationExtSet
+  *rty_msg_set_motor_config_extra, DW_DecodingLogic_can_decoder_T *localDW);
 static void can_decoder_SetTargets(const BUS_CAN_PACKET_RX *rtu_pck_input,
   uint8_T rtu_CAN_ID_DST, uint8_T rtu_CAN_VOLT_REF_SHIFT, real32_T
-  rtu_CAN_VOLT_REF_GAIN, B_DecodingLogic_can_decoder_T *localB,
-  DW_DecodingLogic_can_decoder_T *localDW);
+  rtu_CAN_VOLT_REF_GAIN, Targets *rty_msg_desired_targets, EventTypes
+  *rty_event_type, DW_DecodingLogic_can_decoder_T *localDW);
 static void can_decoder_SetStreaming(const BUS_CAN_PACKET_RX *rtu_pck_input,
   uint8_T rtu_CAN_ID_DST, uint8_T rtu_CAN_VOLT_REF_SHIFT, real32_T
-  rtu_CAN_VOLT_REF_GAIN, B_DecodingLogic_can_decoder_T *localB,
-  DW_DecodingLogic_can_decoder_T *localDW);
+  rtu_CAN_VOLT_REF_GAIN, Targets *rty_msg_desired_targets, EventTypes
+  *rty_event_type, DW_DecodingLogic_can_decoder_T *localDW);
 
 // Function for Chart: '<S3>/Decoding Logic'
-static void can_decoder_ErrorHandler(boolean_T rtu_pck_available,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+static void can_decoder_ErrorHandler(boolean_T rtu_pck_available, CANErrorTypes *
+  rty_error_type, DW_DecodingLogic_can_decoder_T *localDW)
 {
   boolean_T guard1;
   guard1 = false;
   switch (localDW->is_ErrorHandler) {
    case can_decoder_IN_Event_Error:
-    localDW->is_ErrorHandler = can_decoder_IN_Home_a;
+    localDW->is_ErrorHandler = can_decoder_IN_Home_k;
     localDW->cmd_processed = 0U;
     break;
 
-   case can_decoder_IN_Home_a:
+   case can_decoder_IN_Home_k:
     if (localDW->sfEvent == can_decoder_event_ev_error_pck_not4us) {
-      localB->error_type = CANErrorTypes_Packet_Not4Us;
+      *rty_error_type = CANErrorTypes_Packet_Not4Us;
       localDW->ev_errorEventCounter++;
       guard1 = true;
     } else if (localDW->sfEvent == can_decoder_event_ev_error_pck_malformed) {
-      localB->error_type = CANErrorTypes_Packet_Malformed;
+      *rty_error_type = CANErrorTypes_Packet_Malformed;
       localDW->ev_errorEventCounter++;
       guard1 = true;
     } else if (localDW->sfEvent == can_decoder_event_ev_error_mode_unrecognized)
     {
-      localB->error_type = CANErrorTypes_Mode_Unrecognized;
+      *rty_error_type = CANErrorTypes_Mode_Unrecognized;
       localDW->ev_errorEventCounter++;
       guard1 = true;
     } else {
       if (!localDW->ev_async) {
         if (rtu_pck_available && (localDW->cmd_processed == 0)) {
-          localB->error_type = CANErrorTypes_Packet_Unrecognized;
+          *rty_error_type = CANErrorTypes_Packet_Unrecognized;
           localDW->ev_errorEventCounter++;
         } else if (localDW->cmd_processed > 1) {
-          localB->error_type = CANErrorTypes_Packet_MultiFunctionsDetected;
+          *rty_error_type = CANErrorTypes_Packet_MultiFunctionsDetected;
           localDW->ev_errorEventCounter++;
         } else {
-          localB->error_type = CANErrorTypes_No_Error;
+          *rty_error_type = CANErrorTypes_No_Error;
         }
       }
 
       localDW->ev_async = false;
-      localDW->is_ErrorHandler = can_decoder_IN_Home_a;
+      localDW->is_ErrorHandler = can_decoder_IN_Home_k;
       localDW->cmd_processed = 0U;
     }
     break;
@@ -140,8 +153,8 @@ static void can_decoder_ErrorHandler(boolean_T rtu_pck_available,
 // Function for Chart: '<S3>/Decoding Logic'
 static boolean_T can_decoder_isPayloadValid(uint8_T expected_size, boolean_T
   rtu_pck_available, const BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T
-  rtu_CAN_ID_DST, B_DecodingLogic_can_decoder_T *localB,
-  DW_DecodingLogic_can_decoder_T *localDW)
+  rtu_CAN_ID_DST, CANErrorTypes *rty_error_type, DW_DecodingLogic_can_decoder_T *
+  localDW)
 {
   int32_T d_previousEvent;
   boolean_T r;
@@ -150,7 +163,7 @@ static boolean_T can_decoder_isPayloadValid(uint8_T expected_size, boolean_T
     d_previousEvent = localDW->sfEvent;
     localDW->sfEvent = can_decoder_event_ev_error_pck_not4us;
     if (localDW->is_active_ErrorHandler != 0) {
-      can_decoder_ErrorHandler(rtu_pck_available, localB, localDW);
+      can_decoder_ErrorHandler(rtu_pck_available, rty_error_type, localDW);
     }
 
     localDW->sfEvent = d_previousEvent;
@@ -159,7 +172,7 @@ static boolean_T can_decoder_isPayloadValid(uint8_T expected_size, boolean_T
     d_previousEvent = localDW->sfEvent;
     localDW->sfEvent = can_decoder_event_ev_error_pck_malformed;
     if (localDW->is_active_ErrorHandler != 0) {
-      can_decoder_ErrorHandler(rtu_pck_available, localB, localDW);
+      can_decoder_ErrorHandler(rtu_pck_available, rty_error_type, localDW);
     }
 
     localDW->sfEvent = d_previousEvent;
@@ -168,7 +181,7 @@ static boolean_T can_decoder_isPayloadValid(uint8_T expected_size, boolean_T
     d_previousEvent = localDW->sfEvent;
     localDW->sfEvent = can_decoder_event_ev_error_pck_malformed;
     if (localDW->is_active_ErrorHandler != 0) {
-      can_decoder_ErrorHandler(rtu_pck_available, localB, localDW);
+      can_decoder_ErrorHandler(rtu_pck_available, rty_error_type, localDW);
     }
 
     localDW->sfEvent = d_previousEvent;
@@ -223,27 +236,28 @@ static ControlModes can_decoder_convertMode(MCControlModes MCMode)
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetControlMode(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, ControlModes
+  *rty_msg_set_control_mode, CANErrorTypes *rty_error_type, EventTypes
+  *rty_event_type, DW_DecodingLogic_can_decoder_T *localDW)
 {
   int32_T b_previousEvent;
   if (can_decoder_isPayloadValid(2, rtu_pck_available, rtu_pck_input,
-       rtu_CAN_ID_DST, localB, localDW)) {
+       rtu_CAN_ID_DST, rty_error_type, localDW)) {
     if (!can_decoder_is_controlmode_recognized(static_cast<int32_T>
          (rtu_pck_input->PAYLOAD.ARG[1]))) {
       b_previousEvent = localDW->sfEvent;
       localDW->sfEvent = can_decoder_event_ev_error_mode_unrecognized;
       if (localDW->is_active_ErrorHandler != 0) {
-        can_decoder_ErrorHandler(rtu_pck_available, localB, localDW);
+        can_decoder_ErrorHandler(rtu_pck_available, rty_error_type, localDW);
       }
 
       localDW->sfEvent = b_previousEvent;
     } else {
       //  msg_set_control_mode.motor = pck_input.PAYLOAD.CMD.M;
-      localB->msg_set_control_mode = can_decoder_convertMode
+      *rty_msg_set_control_mode = can_decoder_convertMode
         (static_cast<MCControlModes>(rtu_pck_input->PAYLOAD.ARG[1]));
       localDW->cmd_processed = static_cast<uint16_T>(localDW->cmd_processed + 1);
-      localB->event_type = EventTypes_SetControlMode;
+      *rty_event_type = EventTypes_SetControlMode;
     }
   }
 }
@@ -267,151 +281,157 @@ static uint16_T can_decoder_merge_2bytes_unsigned(uint16_T bl, uint16_T bh)
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetCurrentLimits(boolean_T rtu_pck_available, const
   BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  SupervisorInputLimits *rty_msg_set_current_limit, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, DW_DecodingLogic_can_decoder_T
+  *localDW)
 {
   if (can_decoder_isPayloadValid(8, rtu_pck_available, rtu_pck_input,
-       rtu_CAN_ID_DST, localB, localDW)) {
+       rtu_CAN_ID_DST, rty_error_type, localDW)) {
     //  msg_set_current_limit.motor = pck_input.PAYLOAD.CMD.M;
-    localB->msg_set_current_limit.nominal = 0.001F * static_cast<real32_T>
+    rty_msg_set_current_limit->nominal = 0.001F * static_cast<real32_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
         (rtu_pck_input->PAYLOAD.ARG[2]), static_cast<uint16_T>
         (rtu_pck_input->PAYLOAD.ARG[3])));
-    localB->msg_set_current_limit.peak = 0.001F * static_cast<real32_T>
+    rty_msg_set_current_limit->peak = 0.001F * static_cast<real32_T>
       (can_decoder_merge_2bytes_unsigned(static_cast<uint16_T>
         (rtu_pck_input->PAYLOAD.ARG[4]), static_cast<uint16_T>
         (rtu_pck_input->PAYLOAD.ARG[5])));
-    localB->msg_set_current_limit.overload = 0.001F * static_cast<real32_T>
+    rty_msg_set_current_limit->overload = 0.001F * static_cast<real32_T>
       (can_decoder_merge_2bytes_unsigned(static_cast<uint16_T>
         (rtu_pck_input->PAYLOAD.ARG[6]), static_cast<uint16_T>
         (rtu_pck_input->PAYLOAD.ARG[7])));
     localDW->cmd_processed = static_cast<uint16_T>(localDW->cmd_processed + 1);
-    localB->event_type = EventTypes_SetLimit;
+    *rty_event_type = EventTypes_SetLimit;
   }
 }
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetMotorConfig(boolean_T rtu_pck_available, const
   BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  MotorConfigurationExternal *rty_msg_set_motor_config, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, DW_DecodingLogic_can_decoder_T
+  *localDW)
 {
   if (can_decoder_isPayloadValid(8, rtu_pck_available, rtu_pck_input,
-       rtu_CAN_ID_DST, localB, localDW)) {
-    localB->msg_set_motor_config.has_quadrature_encoder =
+       rtu_CAN_ID_DST, rty_error_type, localDW)) {
+    rty_msg_set_motor_config->has_quadrature_encoder =
       ((rtu_pck_input->PAYLOAD.ARG[1] & static_cast<uint32_T>(0x01)) != 0U);
-    localB->msg_set_motor_config.has_hall_sens = ((rtu_pck_input->PAYLOAD.ARG[1]
-      & static_cast<uint32_T>(0x02)) != 0U);
-    localB->msg_set_motor_config.has_temperature_sens =
+    rty_msg_set_motor_config->has_hall_sens = ((rtu_pck_input->PAYLOAD.ARG[1] &
+      static_cast<uint32_T>(0x02)) != 0U);
+    rty_msg_set_motor_config->has_temperature_sens =
       ((rtu_pck_input->PAYLOAD.ARG[1] & static_cast<uint32_T>(0x04)) != 0U);
-    localB->msg_set_motor_config.use_index = ((rtu_pck_input->PAYLOAD.ARG[1] &
+    rty_msg_set_motor_config->use_index = ((rtu_pck_input->PAYLOAD.ARG[1] &
       static_cast<uint32_T>(0x08)) != 0U);
-    localB->msg_set_motor_config.has_speed_quadrature_encoder =
+    rty_msg_set_motor_config->has_speed_quadrature_encoder =
       ((rtu_pck_input->PAYLOAD.ARG[1] & static_cast<uint32_T>(0x10)) != 0U);
-    localB->msg_set_motor_config.enable_verbosity = ((rtu_pck_input->
-      PAYLOAD.ARG[1] & static_cast<uint32_T>(0x20)) != 0U);
-    localB->msg_set_motor_config.rotor_encoder_resolution =
+    rty_msg_set_motor_config->enable_verbosity = ((rtu_pck_input->PAYLOAD.ARG[1]
+      & static_cast<uint32_T>(0x20)) != 0U);
+    rty_msg_set_motor_config->rotor_encoder_resolution =
       can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[2]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[3]));
-    localB->msg_set_motor_config.rotor_index_offset =
+    rty_msg_set_motor_config->rotor_index_offset =
       can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[4]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[5]));
-    localB->msg_set_motor_config.pole_pairs = static_cast<uint8_T>
+    rty_msg_set_motor_config->pole_pairs = static_cast<uint8_T>
       (rtu_pck_input->PAYLOAD.ARG[6] >> 1);
-    localB->msg_set_motor_config.encoder_tolerance = rtu_pck_input->PAYLOAD.ARG
-      [7];
+    rty_msg_set_motor_config->encoder_tolerance = rtu_pck_input->PAYLOAD.ARG[7];
     localDW->cmd_processed = static_cast<uint16_T>(localDW->cmd_processed + 1);
-    localB->event_type = EventTypes_SetMotorConfig;
+    *rty_event_type = EventTypes_SetMotorConfig;
   }
 }
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetCurrentPID(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, PID *rty_msg_set_pid,
+  CANErrorTypes *rty_error_type, EventTypes *rty_event_type,
+  DW_DecodingLogic_can_decoder_T *localDW)
 {
   real_T c;
   if (can_decoder_isPayloadValid(8, rtu_pck_available, rtu_pck_input,
-       rtu_CAN_ID_DST, localB, localDW)) {
+       rtu_CAN_ID_DST, rty_error_type, localDW)) {
     // msg_set_pid.motor = pck_input.PAYLOAD.CMD.M;
-    localB->msg_set_pid.shift_factor = rtu_pck_input->PAYLOAD.ARG[7];
-    c = static_cast<real32_T>(0x01 << (15 - localB->msg_set_pid.shift_factor)) /
+    rty_msg_set_pid->shift_factor = rtu_pck_input->PAYLOAD.ARG[7];
+    c = static_cast<real32_T>(0x01 << (15 - rty_msg_set_pid->shift_factor)) /
       32768.0F;
-    localB->msg_set_pid.P = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->P = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[1]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[2]))));
-    localB->msg_set_pid.I = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->I = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[3]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[4]))));
-    localB->msg_set_pid.D = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->D = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[5]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[6]))));
-    localB->msg_set_pid.type = ControlModes_Current;
-    localB->event_type = EventTypes_SetPid;
+    rty_msg_set_pid->type = ControlModes_Current;
+    *rty_event_type = EventTypes_SetPid;
     localDW->cmd_processed = static_cast<uint16_T>(localDW->cmd_processed + 1);
   }
 }
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetVelocityPID(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, PID *rty_msg_set_pid,
+  CANErrorTypes *rty_error_type, EventTypes *rty_event_type,
+  DW_DecodingLogic_can_decoder_T *localDW)
 {
   real_T c;
   if (can_decoder_isPayloadValid(8, rtu_pck_available, rtu_pck_input,
-       rtu_CAN_ID_DST, localB, localDW)) {
-    localB->msg_set_pid.shift_factor = rtu_pck_input->PAYLOAD.ARG[7];
-    c = static_cast<real32_T>(0x01 << (15 - localB->msg_set_pid.shift_factor)) /
+       rtu_CAN_ID_DST, rty_error_type, localDW)) {
+    rty_msg_set_pid->shift_factor = rtu_pck_input->PAYLOAD.ARG[7];
+    c = static_cast<real32_T>(0x01 << (15 - rty_msg_set_pid->shift_factor)) /
       32768.0F;
-    localB->msg_set_pid.P = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->P = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[1]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[2]))));
-    localB->msg_set_pid.I = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->I = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[3]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[4]))));
-    localB->msg_set_pid.D = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->D = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[5]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[6]))));
-    localB->msg_set_pid.P *= 0.001F;
-    localB->msg_set_pid.I *= 0.001F;
-    localB->msg_set_pid.D *= 0.001F;
-    localB->msg_set_pid.type = ControlModes_Velocity;
-    localB->event_type = EventTypes_SetPid;
+    rty_msg_set_pid->P *= 0.001F;
+    rty_msg_set_pid->I *= 0.001F;
+    rty_msg_set_pid->D *= 0.001F;
+    rty_msg_set_pid->type = ControlModes_Velocity;
+    *rty_event_type = EventTypes_SetPid;
     localDW->cmd_processed = static_cast<uint16_T>(localDW->cmd_processed + 1);
   }
 }
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetPositionPID(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, PID *rty_msg_set_pid,
+  CANErrorTypes *rty_error_type, EventTypes *rty_event_type,
+  DW_DecodingLogic_can_decoder_T *localDW)
 {
   real_T c;
   if (can_decoder_isPayloadValid(8, rtu_pck_available, rtu_pck_input,
-       rtu_CAN_ID_DST, localB, localDW)) {
-    localB->msg_set_pid.shift_factor = rtu_pck_input->PAYLOAD.ARG[7];
-    c = static_cast<real32_T>(0x01 << (15 - localB->msg_set_pid.shift_factor)) /
+       rtu_CAN_ID_DST, rty_error_type, localDW)) {
+    rty_msg_set_pid->shift_factor = rtu_pck_input->PAYLOAD.ARG[7];
+    c = static_cast<real32_T>(0x01 << (15 - rty_msg_set_pid->shift_factor)) /
       32768.0F;
-    localB->msg_set_pid.P = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->P = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[1]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[2]))));
-    localB->msg_set_pid.I = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->I = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[3]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[4]))));
-    localB->msg_set_pid.D = static_cast<real32_T>(c * static_cast<real_T>
+    rty_msg_set_pid->D = static_cast<real32_T>(c * static_cast<real_T>
       (can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[5]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[6]))));
-    localB->msg_set_pid.type = ControlModes_Position;
-    localB->event_type = EventTypes_SetPid;
+    rty_msg_set_pid->type = ControlModes_Position;
+    *rty_event_type = EventTypes_SetPid;
     localDW->cmd_processed = static_cast<uint16_T>(localDW->cmd_processed + 1);
   }
 }
@@ -440,26 +460,27 @@ static void can_decoder_unpack_hall_config(const uint8_T d[8], real32_T
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetMotorParameter(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, MotorConfigurationExtSet
+  *rty_msg_set_motor_config_extra, DW_DecodingLogic_can_decoder_T *localDW)
 {
   if (can_decoder_isPayloadValid(8, rtu_pck_available, rtu_pck_input,
-       rtu_CAN_ID_DST, localB, localDW)) {
+       rtu_CAN_ID_DST, rty_error_type, localDW)) {
     if (rtu_pck_input->PAYLOAD.ARG[1] == MCMotorParamsSet_Kbemf) {
       can_decoder_merge_4bytes_single(rtu_pck_input->PAYLOAD.ARG,
-        localB->msg_set_motor_config_extra.value);
-      localB->msg_set_motor_config_extra.key = rtu_pck_input->PAYLOAD.ARG[1];
+        rty_msg_set_motor_config_extra->value);
+      rty_msg_set_motor_config_extra->key = rtu_pck_input->PAYLOAD.ARG[1];
     } else if (rtu_pck_input->PAYLOAD.ARG[1] == MCMotorParamsSet_hall) {
       can_decoder_unpack_hall_config(rtu_pck_input->PAYLOAD.ARG,
-        localB->msg_set_motor_config_extra.value);
-      localB->msg_set_motor_config_extra.key = rtu_pck_input->PAYLOAD.ARG[1];
+        rty_msg_set_motor_config_extra->value);
+      rty_msg_set_motor_config_extra->key = rtu_pck_input->PAYLOAD.ARG[1];
     } else if (rtu_pck_input->PAYLOAD.ARG[1] == MCMotorParamsSet_elect_vmax) {
       can_decoder_merge_4bytes_single(rtu_pck_input->PAYLOAD.ARG,
-        localB->msg_set_motor_config_extra.value);
-      localB->msg_set_motor_config_extra.key = rtu_pck_input->PAYLOAD.ARG[1];
+        rty_msg_set_motor_config_extra->value);
+      rty_msg_set_motor_config_extra->key = rtu_pck_input->PAYLOAD.ARG[1];
     }
 
-    localB->event_type = EventTypes_SetMotorParam;
+    *rty_event_type = EventTypes_SetMotorParam;
   }
 }
 
@@ -508,62 +529,68 @@ static void can_decoder_decode_pos_vel(const uint8_T payload[8], real32_T
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_Set(const BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T
-  rtu_CAN_ID_DST, B_DecodingLogic_can_decoder_T *localB,
+  rtu_CAN_ID_DST, Targets *rty_msg_desired_targets, EventTypes *rty_event_type,
   DW_DecodingLogic_can_decoder_T *localDW)
 {
   if ((rtu_pck_input->PAYLOAD.LEN == 8) && (rtu_CAN_ID_DST <= 4)) {
     can_decoder_decode_pos_vel(rtu_pck_input->PAYLOAD.ARG,
-      &localB->msg_desired_targets.position,
-      &localB->msg_desired_targets.velocity);
+      &rty_msg_desired_targets->position, &rty_msg_desired_targets->velocity);
     localDW->cmd_processed = static_cast<uint16_T>(localDW->cmd_processed + 1);
-    localB->event_type = EventTypes_SetTarget;
+    *rty_event_type = EventTypes_SetTarget;
   }
 }
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetCommand(boolean_T rtu_pck_available, const
-  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, ControlModes
+  *rty_msg_set_control_mode, SupervisorInputLimits *rty_msg_set_current_limit,
+  Targets *rty_msg_desired_targets, PID *rty_msg_set_pid,
+  MotorConfigurationExternal *rty_msg_set_motor_config, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, MotorConfigurationExtSet
+  *rty_msg_set_motor_config_extra, DW_DecodingLogic_can_decoder_T *localDW)
 {
   if (rtu_pck_input->PAYLOAD.CMD.OPC == static_cast<int32_T>
       (MCOPC_Set_Control_Mode)) {
     can_decoder_SetControlMode(rtu_pck_available, rtu_pck_input, rtu_CAN_ID_DST,
-      localB, localDW);
+      rty_msg_set_control_mode, rty_error_type, rty_event_type, localDW);
   } else if (rtu_pck_input->PAYLOAD.CMD.OPC == static_cast<int32_T>
              (MCOPC_Set_Current_Limit)) {
     can_decoder_SetCurrentLimits(rtu_pck_available, rtu_pck_input,
-      rtu_CAN_ID_DST, localB, localDW);
+      rtu_CAN_ID_DST, rty_msg_set_current_limit, rty_error_type, rty_event_type,
+      localDW);
   } else if (rtu_pck_input->PAYLOAD.CMD.OPC == static_cast<int32_T>
              (MCOPC_Set_Motor_Config)) {
     can_decoder_SetMotorConfig(rtu_pck_available, rtu_pck_input, rtu_CAN_ID_DST,
-      localB, localDW);
+      rty_msg_set_motor_config, rty_error_type, rty_event_type, localDW);
   } else if (rtu_pck_input->PAYLOAD.CMD.OPC == static_cast<int32_T>
              (MCOPC_Set_Current_PID)) {
     can_decoder_SetCurrentPID(rtu_pck_available, rtu_pck_input, rtu_CAN_ID_DST,
-      localB, localDW);
+      rty_msg_set_pid, rty_error_type, rty_event_type, localDW);
   } else if (rtu_pck_input->PAYLOAD.CMD.OPC == static_cast<int32_T>
              (MCOPC_Set_Velocity_PID)) {
     can_decoder_SetVelocityPID(rtu_pck_available, rtu_pck_input, rtu_CAN_ID_DST,
-      localB, localDW);
+      rty_msg_set_pid, rty_error_type, rty_event_type, localDW);
   } else if (rtu_pck_input->PAYLOAD.CMD.OPC == static_cast<int32_T>
              (MCOPC_Set_Position_PID)) {
     can_decoder_SetPositionPID(rtu_pck_available, rtu_pck_input, rtu_CAN_ID_DST,
-      localB, localDW);
+      rty_msg_set_pid, rty_error_type, rty_event_type, localDW);
   } else if (rtu_pck_input->PAYLOAD.CMD.OPC == static_cast<int32_T>
              (MCOPC_Set_Parameter)) {
     can_decoder_SetMotorParameter(rtu_pck_available, rtu_pck_input,
-      rtu_CAN_ID_DST, localB, localDW);
+      rtu_CAN_ID_DST, rty_error_type, rty_event_type,
+      rty_msg_set_motor_config_extra, localDW);
   } else if (rtu_pck_input->PAYLOAD.CMD.OPC == static_cast<int32_T>(MCOPC_Set))
   {
-    can_decoder_Set(rtu_pck_input, rtu_CAN_ID_DST, localB, localDW);
+    can_decoder_Set(rtu_pck_input, rtu_CAN_ID_DST, rty_msg_desired_targets,
+                    rty_event_type, localDW);
   }
 }
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetTargets(const BUS_CAN_PACKET_RX *rtu_pck_input,
   uint8_T rtu_CAN_ID_DST, uint8_T rtu_CAN_VOLT_REF_SHIFT, real32_T
-  rtu_CAN_VOLT_REF_GAIN, B_DecodingLogic_can_decoder_T *localB,
-  DW_DecodingLogic_can_decoder_T *localDW)
+  rtu_CAN_VOLT_REF_GAIN, Targets *rty_msg_desired_targets, EventTypes
+  *rty_event_type, DW_DecodingLogic_can_decoder_T *localDW)
 {
   int32_T idx;
   if ((rtu_pck_input->PAYLOAD.LEN == 8) && (rtu_CAN_ID_DST <= 4)) {
@@ -571,77 +598,123 @@ static void can_decoder_SetTargets(const BUS_CAN_PACKET_RX *rtu_pck_input,
     idx = can_decoder_merge_2bytes_signed(static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[idx]), static_cast<uint16_T>
       (rtu_pck_input->PAYLOAD.ARG[idx + 1]));
-    localB->msg_desired_targets.current = 0.001F * static_cast<real32_T>(idx);
-    localB->msg_desired_targets.voltage = static_cast<real32_T>(idx >>
+    rty_msg_desired_targets->current = 0.001F * static_cast<real32_T>(idx);
+    rty_msg_desired_targets->voltage = static_cast<real32_T>(idx >>
       rtu_CAN_VOLT_REF_SHIFT) / rtu_CAN_VOLT_REF_GAIN;
-    localB->msg_desired_targets.velocity = 1000.0F * static_cast<real32_T>(idx) *
+    rty_msg_desired_targets->velocity = 1000.0F * static_cast<real32_T>(idx) *
       CAN_ANGLE_ICUB2DEG;
     localDW->cmd_processed = static_cast<uint16_T>(localDW->cmd_processed + 1);
-    localB->event_type = EventTypes_SetTarget;
+    *rty_event_type = EventTypes_SetTarget;
   }
 }
 
 // Function for Chart: '<S3>/Decoding Logic'
 static void can_decoder_SetStreaming(const BUS_CAN_PACKET_RX *rtu_pck_input,
   uint8_T rtu_CAN_ID_DST, uint8_T rtu_CAN_VOLT_REF_SHIFT, real32_T
-  rtu_CAN_VOLT_REF_GAIN, B_DecodingLogic_can_decoder_T *localB,
-  DW_DecodingLogic_can_decoder_T *localDW)
+  rtu_CAN_VOLT_REF_GAIN, Targets *rty_msg_desired_targets, EventTypes
+  *rty_event_type, DW_DecodingLogic_can_decoder_T *localDW)
 {
-  if (rtu_pck_input->ID.DST_TYP == static_cast<int32_T>
-      (MCStreaming_Desired_Targets)) {
+  if (static_cast<MCStreaming>(rtu_pck_input->ID.DST_TYP) ==
+      MCStreaming_Desired_Targets) {
     can_decoder_SetTargets(rtu_pck_input, rtu_CAN_ID_DST, rtu_CAN_VOLT_REF_SHIFT,
-      rtu_CAN_VOLT_REF_GAIN, localB, localDW);
+      rtu_CAN_VOLT_REF_GAIN, rty_msg_desired_targets, rty_event_type, localDW);
   }
 }
 
 // System initialize for atomic system: '<S3>/Decoding Logic'
-void can_decoder_DecodingLogic_Init(DW_DecodingLogic_can_decoder_T *localDW)
+void can_decoder_DecodingLogic_Init(ControlModes *rty_msg_set_control_mode,
+  SupervisorInputLimits *rty_msg_set_current_limit, Targets
+  *rty_msg_desired_targets, PID *rty_msg_set_pid, MotorConfigurationExternal
+  *rty_msg_set_motor_config, CANErrorTypes *rty_error_type, EventTypes
+  *rty_event_type, MotorConfigurationExtSet *rty_msg_set_motor_config_extra,
+  boolean_T *rty_ev_error, DW_DecodingLogic_can_decoder_T *localDW)
 {
   localDW->sfEvent = can_decoder_CALL_EVENT;
+  *rty_msg_set_control_mode = ControlModes_NotConfigured;
+  rty_msg_set_current_limit->overload = 0.0F;
+  rty_msg_set_current_limit->peak = 0.0F;
+  rty_msg_set_current_limit->nominal = 0.0F;
+  rty_msg_set_current_limit->type = ControlModes_NotConfigured;
+  rty_msg_desired_targets->trajectory_time = 0.0F;
+  rty_msg_desired_targets->position = 0.0F;
+  rty_msg_desired_targets->velocity = 0.0F;
+  rty_msg_desired_targets->current = 0.0F;
+  rty_msg_desired_targets->voltage = 0.0F;
+  rty_msg_set_pid->type = ControlModes_NotConfigured;
+  rty_msg_set_pid->OutMax = 0.0F;
+  rty_msg_set_pid->OutMin = 0.0F;
+  rty_msg_set_pid->P = 0.0F;
+  rty_msg_set_pid->I = 0.0F;
+  rty_msg_set_pid->D = 0.0F;
+  rty_msg_set_pid->N = 0.0F;
+  rty_msg_set_pid->I0 = 0.0F;
+  rty_msg_set_pid->D0 = 0.0F;
+  rty_msg_set_pid->shift_factor = 0U;
+  rty_msg_set_motor_config->enable_verbosity = false;
+  rty_msg_set_motor_config->has_hall_sens = false;
+  rty_msg_set_motor_config->has_quadrature_encoder = false;
+  rty_msg_set_motor_config->has_speed_quadrature_encoder = false;
+  rty_msg_set_motor_config->has_temperature_sens = false;
+  rty_msg_set_motor_config->encoder_tolerance = 0U;
+  rty_msg_set_motor_config->pole_pairs = 0U;
+  rty_msg_set_motor_config->rotor_encoder_resolution = 0;
+  rty_msg_set_motor_config->rotor_index_offset = 0;
+  rty_msg_set_motor_config->use_index = false;
+  *rty_error_type = CANErrorTypes_No_Error;
+  *rty_event_type = EventTypes_None;
+  rty_msg_set_motor_config_extra->key = MCMotorParamsSet_None;
+  rty_msg_set_motor_config_extra->value[0] = 0.0F;
+  rty_msg_set_motor_config_extra->value[1] = 0.0F;
+  *rty_ev_error = false;
 }
 
 // Output and update for atomic system: '<S3>/Decoding Logic'
 void can_decoder_DecodingLogic(boolean_T rtu_pck_available, const
   BUS_CAN_PACKET_RX *rtu_pck_input, uint8_T rtu_CAN_ID_DST, uint8_T
-  rtu_CAN_VOLT_REF_SHIFT, real32_T rtu_CAN_VOLT_REF_GAIN,
-  B_DecodingLogic_can_decoder_T *localB, DW_DecodingLogic_can_decoder_T *localDW)
+  rtu_CAN_VOLT_REF_SHIFT, real32_T rtu_CAN_VOLT_REF_GAIN, ControlModes
+  *rty_msg_set_control_mode, SupervisorInputLimits *rty_msg_set_current_limit,
+  Targets *rty_msg_desired_targets, PID *rty_msg_set_pid,
+  MotorConfigurationExternal *rty_msg_set_motor_config, CANErrorTypes
+  *rty_error_type, EventTypes *rty_event_type, MotorConfigurationExtSet
+  *rty_msg_set_motor_config_extra, boolean_T *rty_ev_error,
+  DW_DecodingLogic_can_decoder_T *localDW)
 {
   localDW->sfEvent = can_decoder_CALL_EVENT;
-  localB->msg_set_control_mode = ControlModes_NotConfigured;
-  localB->msg_set_current_limit.overload = 0.0F;
-  localB->msg_set_current_limit.peak = 0.0F;
-  localB->msg_set_current_limit.nominal = 0.0F;
-  localB->msg_set_current_limit.type = ControlModes_NotConfigured;
-  localB->msg_desired_targets.trajectory_time = 0.0F;
-  localB->msg_desired_targets.position = 0.0F;
-  localB->msg_desired_targets.velocity = 0.0F;
-  localB->msg_desired_targets.current = 0.0F;
-  localB->msg_desired_targets.voltage = 0.0F;
-  localB->msg_set_pid.type = ControlModes_NotConfigured;
-  localB->msg_set_pid.OutMax = 0.0F;
-  localB->msg_set_pid.OutMin = 0.0F;
-  localB->msg_set_pid.P = 0.0F;
-  localB->msg_set_pid.I = 0.0F;
-  localB->msg_set_pid.D = 0.0F;
-  localB->msg_set_pid.N = 0.0F;
-  localB->msg_set_pid.I0 = 0.0F;
-  localB->msg_set_pid.D0 = 0.0F;
-  localB->msg_set_pid.shift_factor = 0U;
-  localB->msg_set_motor_config.enable_verbosity = false;
-  localB->msg_set_motor_config.has_hall_sens = false;
-  localB->msg_set_motor_config.has_quadrature_encoder = false;
-  localB->msg_set_motor_config.has_speed_quadrature_encoder = false;
-  localB->msg_set_motor_config.has_temperature_sens = false;
-  localB->msg_set_motor_config.encoder_tolerance = 0U;
-  localB->msg_set_motor_config.pole_pairs = 0U;
-  localB->msg_set_motor_config.rotor_encoder_resolution = 0;
-  localB->msg_set_motor_config.rotor_index_offset = 0;
-  localB->msg_set_motor_config.use_index = false;
-  localB->error_type = CANErrorTypes_No_Error;
-  localB->event_type = EventTypes_None;
-  localB->msg_set_motor_config_extra.key = MCMotorParamsSet_None;
-  localB->msg_set_motor_config_extra.value[0] = 0.0F;
-  localB->msg_set_motor_config_extra.value[1] = 0.0F;
+  *rty_msg_set_control_mode = ControlModes_NotConfigured;
+  rty_msg_set_current_limit->overload = 0.0F;
+  rty_msg_set_current_limit->peak = 0.0F;
+  rty_msg_set_current_limit->nominal = 0.0F;
+  rty_msg_set_current_limit->type = ControlModes_NotConfigured;
+  rty_msg_desired_targets->trajectory_time = 0.0F;
+  rty_msg_desired_targets->position = 0.0F;
+  rty_msg_desired_targets->velocity = 0.0F;
+  rty_msg_desired_targets->current = 0.0F;
+  rty_msg_desired_targets->voltage = 0.0F;
+  rty_msg_set_pid->type = ControlModes_NotConfigured;
+  rty_msg_set_pid->OutMax = 0.0F;
+  rty_msg_set_pid->OutMin = 0.0F;
+  rty_msg_set_pid->P = 0.0F;
+  rty_msg_set_pid->I = 0.0F;
+  rty_msg_set_pid->D = 0.0F;
+  rty_msg_set_pid->N = 0.0F;
+  rty_msg_set_pid->I0 = 0.0F;
+  rty_msg_set_pid->D0 = 0.0F;
+  rty_msg_set_pid->shift_factor = 0U;
+  rty_msg_set_motor_config->enable_verbosity = false;
+  rty_msg_set_motor_config->has_hall_sens = false;
+  rty_msg_set_motor_config->has_quadrature_encoder = false;
+  rty_msg_set_motor_config->has_speed_quadrature_encoder = false;
+  rty_msg_set_motor_config->has_temperature_sens = false;
+  rty_msg_set_motor_config->encoder_tolerance = 0U;
+  rty_msg_set_motor_config->pole_pairs = 0U;
+  rty_msg_set_motor_config->rotor_encoder_resolution = 0;
+  rty_msg_set_motor_config->rotor_index_offset = 0;
+  rty_msg_set_motor_config->use_index = false;
+  *rty_error_type = CANErrorTypes_No_Error;
+  *rty_event_type = EventTypes_None;
+  rty_msg_set_motor_config_extra->key = MCMotorParamsSet_None;
+  rty_msg_set_motor_config_extra->value[0] = 0.0F;
+  rty_msg_set_motor_config_extra->value[1] = 0.0F;
 
   // Chart: '<S3>/Decoding Logic'
   // This state chart is responsible for decoding incoming CAN packets.
@@ -651,46 +724,59 @@ void can_decoder_DecodingLogic(boolean_T rtu_pck_available, const
     localDW->is_CANParser = can_decoder_IN_Home;
     localDW->is_active_ErrorHandler = 1U;
     localDW->ev_async = false;
-    localDW->is_ErrorHandler = can_decoder_IN_Home_a;
+    localDW->is_ErrorHandler = can_decoder_IN_Home_k;
     localDW->cmd_processed = 0U;
   } else {
     if ((localDW->is_active_CANParser != 0) && (localDW->is_CANParser ==
          can_decoder_IN_Home) && rtu_pck_available) {
       switch (rtu_pck_input->ID.CLS) {
        case CANClassTypes_Motor_Control_Command:
-        can_decoder_SetCommand(true, rtu_pck_input, rtu_CAN_ID_DST, localB,
+        can_decoder_SetCommand(true, rtu_pck_input, rtu_CAN_ID_DST,
+          rty_msg_set_control_mode, rty_msg_set_current_limit,
+          rty_msg_desired_targets, rty_msg_set_pid, rty_msg_set_motor_config,
+          rty_error_type, rty_event_type, rty_msg_set_motor_config_extra,
           localDW);
         break;
 
        case CANClassTypes_Motor_Control_Streaming:
         can_decoder_SetStreaming(rtu_pck_input, rtu_CAN_ID_DST,
-          rtu_CAN_VOLT_REF_SHIFT, rtu_CAN_VOLT_REF_GAIN, localB, localDW);
+          rtu_CAN_VOLT_REF_SHIFT, rtu_CAN_VOLT_REF_GAIN, rty_msg_desired_targets,
+          rty_event_type, localDW);
         break;
       }
     }
 
     if (localDW->is_active_ErrorHandler != 0) {
-      can_decoder_ErrorHandler(rtu_pck_available, localB, localDW);
+      can_decoder_ErrorHandler(rtu_pck_available, rty_error_type, localDW);
     }
   }
 
   // End of Chart: '<S3>/Decoding Logic'
   if (localDW->ev_errorEventCounter > 0U) {
-    localB->ev_error = !localB->ev_error;
+    *rty_ev_error = !*rty_ev_error;
     localDW->ev_errorEventCounter--;
   }
 }
 
 // System initialize for referenced model: 'can_decoder'
-void can_decoder_Init(DW_can_decoder_f_T *localDW)
+void can_decoder_Init(B_can_decoder_c_T *localB, DW_can_decoder_f_T *localDW)
 {
   int32_T ForEach_itr;
+  CANErrorTypes error_type;
+  ControlModes msg_set_control_mode;
+  EventTypes event_type;
 
   // SystemInitialize for Iterator SubSystem: '<S1>/For Each Subsystem'
   for (ForEach_itr = 0; ForEach_itr < MAX_EVENTS_PER_TICK; ForEach_itr++) {
     // SystemInitialize for Atomic SubSystem: '<S2>/CAN_Decoder'
     // SystemInitialize for Chart: '<S3>/Decoding Logic'
-    can_decoder_DecodingLogic_Init(&localDW->CoreSubsys[ForEach_itr].
+    can_decoder_DecodingLogic_Init(&msg_set_control_mode, &localB->
+      CoreSubsys[ForEach_itr].msg_set_current_limit, &localB->
+      CoreSubsys[ForEach_itr].msg_desired_targets, &localB->
+      CoreSubsys[ForEach_itr].msg_set_pid, &localB->CoreSubsys[ForEach_itr].
+      msg_set_motor_config, &error_type, &event_type, &localB->
+      CoreSubsys[ForEach_itr].msg_set_motor_config_extra, &localB->
+      CoreSubsys[ForEach_itr].ev_error, &localDW->CoreSubsys[ForEach_itr].
       sf_DecodingLogic);
 
     // End of SystemInitialize for SubSystem: '<S2>/CAN_Decoder'
@@ -709,6 +795,9 @@ void can_decoder(const BUS_CAN_MULTIPLE *rtu_pck_rx_raw, ReceivedEvents
   uint16_T rtu_pck_rx_raw_packets;
   uint8_T ex;
   uint8_T x_idx_1;
+  CANErrorTypes error_type;
+  ControlModes msg_set_control_mode;
+  EventTypes event_type;
 
   // Outputs for Iterator SubSystem: '<S1>/For Each Subsystem' incorporates:
   //   ForEach: '<S2>/For Each'
@@ -767,29 +856,32 @@ void can_decoder(const BUS_CAN_MULTIPLE *rtu_pck_rx_raw, ReceivedEvents
 
     can_decoder_DecodingLogic(localB->CoreSubsys[ForEach_itr].
       pck_rx_struct.available, &localB->CoreSubsys[ForEach_itr].
-      pck_rx_struct.packet, CAN_ID_AMC, 5, 10.0F, &localB->
-      CoreSubsys[ForEach_itr].sf_DecodingLogic, &localDW->CoreSubsys[ForEach_itr]
-      .sf_DecodingLogic);
+      pck_rx_struct.packet, CAN_ID_AMC, 5, 10.0F, &msg_set_control_mode,
+      &localB->CoreSubsys[ForEach_itr].msg_set_current_limit,
+      &localB->CoreSubsys[ForEach_itr].msg_desired_targets, &localB->
+      CoreSubsys[ForEach_itr].msg_set_pid, &localB->CoreSubsys[ForEach_itr].
+      msg_set_motor_config, &error_type, &event_type, &localB->
+      CoreSubsys[ForEach_itr].msg_set_motor_config_extra, &localB->
+      CoreSubsys[ForEach_itr].ev_error, &localDW->CoreSubsys[ForEach_itr].
+      sf_DecodingLogic);
 
     // ForEachSliceAssignment generated from: '<S2>/message_rx' incorporates:
     //   BusCreator: '<S3>/Bus Creator'
     //   Constant: '<S3>/motor_id'
 
     rty_messages_rx[ForEach_itr].motor_id = 0U;
-    rty_messages_rx[ForEach_itr].event_type = localB->CoreSubsys[ForEach_itr].
-      sf_DecodingLogic.event_type;
+    rty_messages_rx[ForEach_itr].event_type = event_type;
     rty_messages_rx[ForEach_itr].targets_content = localB->
-      CoreSubsys[ForEach_itr].sf_DecodingLogic.msg_desired_targets;
+      CoreSubsys[ForEach_itr].msg_desired_targets;
     rty_messages_rx[ForEach_itr].pid_content = localB->CoreSubsys[ForEach_itr].
-      sf_DecodingLogic.msg_set_pid;
-    rty_messages_rx[ForEach_itr].control_mode_content = localB->
-      CoreSubsys[ForEach_itr].sf_DecodingLogic.msg_set_control_mode;
+      msg_set_pid;
+    rty_messages_rx[ForEach_itr].control_mode_content = msg_set_control_mode;
     rty_messages_rx[ForEach_itr].limits_content = localB->CoreSubsys[ForEach_itr]
-      .sf_DecodingLogic.msg_set_current_limit;
+      .msg_set_current_limit;
     rty_messages_rx[ForEach_itr].motor_config_content = localB->
-      CoreSubsys[ForEach_itr].sf_DecodingLogic.msg_set_motor_config;
+      CoreSubsys[ForEach_itr].msg_set_motor_config;
     rty_messages_rx[ForEach_itr].motor_config_set = localB->
-      CoreSubsys[ForEach_itr].sf_DecodingLogic.msg_set_motor_config_extra;
+      CoreSubsys[ForEach_itr].msg_set_motor_config_extra;
 
     // End of Outputs for SubSystem: '<S2>/CAN_Decoder'
   }

@@ -7,9 +7,9 @@
 //
 // Code generated for Simulink model 'iterative_motion_controller'.
 //
-// Model version                  : 6.1
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Dec  3 10:21:54 2026
+// Model version                  : 7.0
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 14:52:10 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -33,80 +33,87 @@ const JointData iterative_motion_controller_rtZJointData = {
 // Exported block parameters
 ActuatorConfiguration Amcmj1InitConf = {
   {
-    60000.0F,
-    1.0F,
-    2.0F,
-    3.0F,
-    32000U,
-    60.0F
+    60000.0F, /* thresholds.jntVelMax */
+    1.0F, /* thresholds.motorNominalCurrents */
+    2.0F, /* thresholds.motorPeakCurrents */
+    3.0F, /* thresholds.motorOverloadCurrents */
+    32000U, /* thresholds.motorPwmLimit */
+    60.0F /* thresholds.motorCriticalTemperature */
   },
 
   {
     {
-      ControlModes_Current,
-      100.0F,
-      -100.0F,
-      2.0F,
-      500.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0U
+      ControlModes_Current, /* pids.currentPID.type */
+      100.0F, /* pids.currentPID.OutMax */
+      -100.0F, /* pids.currentPID.OutMin */
+      2.0F, /* pids.currentPID.P */
+      500.0F, /* pids.currentPID.I */
+      0.0F, /* pids.currentPID.D */
+      0.0F, /* pids.currentPID.N */
+      0.0F, /* pids.currentPID.I0 */
+      0.0F, /* pids.currentPID.D0 */
+      0U /* pids.currentPID.shift_factor */
     },
 
     {
-      ControlModes_Velocity,
-      3.0F,
-      -3.0F,
-      10.0F,
-      10.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0U
+      ControlModes_Velocity, /* pids.velocityPID.type */
+      3.0F, /* pids.velocityPID.OutMax */
+      -3.0F, /* pids.velocityPID.OutMin */
+      10.0F, /* pids.velocityPID.P */
+      10.0F, /* pids.velocityPID.I */
+      0.0F, /* pids.velocityPID.D */
+      0.0F, /* pids.velocityPID.N */
+      0.0F, /* pids.velocityPID.I0 */
+      0.0F, /* pids.velocityPID.D0 */
+      0U /* pids.velocityPID.shift_factor */
     },
 
     {
-      ControlModes_Position,
-      0.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0.0F,
-      0U
+      ControlModes_Position, /* pids.positionPID.type */
+      0.0F, /* pids.positionPID.OutMax */
+      0.0F, /* pids.positionPID.OutMin */
+      0.0F, /* pids.positionPID.P */
+      0.0F, /* pids.positionPID.I */
+      0.0F, /* pids.positionPID.D */
+      0.0F, /* pids.positionPID.N */
+      0.0F, /* pids.positionPID.I0 */
+      0.0F, /* pids.positionPID.D0 */
+      0U /* pids.positionPID.shift_factor */
     }
   },
 
   {
     {
-      false,
-      true,
-      false,
-      false,
-      false,
-      0U,
-      7U,
-      0,
-      0,
-      false
+      false, /* motor.externals.enable_verbosity */
+      true, /* motor.externals.has_hall_sens */
+      false, /* motor.externals.has_quadrature_encoder */
+      false, /* motor.externals.has_speed_quadrature_encoder */
+      false, /* motor.externals.has_temperature_sens */
+      0U, /* motor.externals.encoder_tolerance */
+      7U, /* motor.externals.pole_pairs */
+      0, /* motor.externals.rotor_encoder_resolution */
+      0, /* motor.externals.rotor_index_offset */
+      false /* motor.externals.use_index */
     },
-    0.0F,
-    0.0F,
-    -3.0F,
-    3.0F,
-    24.0F,
-    0.0F,
-    0.0F,
-    0.0F,
-    0.0F,
-    30.0F,
-    true,
-    ReferenceEncoder_Motor
+    0.0F, /* motor.Kbemf */
+    0.0F, /* motor.Rphase */
+    -3.0F, /* motor.Imin */
+    3.0F, /* motor.Imax */
+    24.0F, /* motor.Vmax */
+    0.0F, /* motor.resistance */
+    0.0F, /* motor.inductance */
+    0.0F, /* motor.thermal_resistance */
+    0.0F, /* motor.thermal_time_constant */
+    30.0F, /* motor.hall_sensors_offset */
+    true, /* motor.hall_sensors_swapBC */
+    ReferenceEncoder_Motor /* motor.reference_encoder */
+  },
+
+  {
+    60.0, /* calibration.watchdog_time */
+    10.0, /* calibration.v_threshold */
+    100.0, /* calibration.tzeroalign */
+    1.0 /* calibration.talign */
   }
 } ;                                    // Variable: Amcmj1InitConf
                                           //  Referenced by: '<Root>/Constant'

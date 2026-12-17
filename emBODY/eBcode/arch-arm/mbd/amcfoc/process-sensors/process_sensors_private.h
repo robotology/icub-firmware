@@ -7,21 +7,21 @@
 //
 // Code generated for Simulink model 'process_sensors'.
 //
-// Model version                  : 2.1
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Mon Oct 20 14:52:44 2025
+// Model version                  : 3.0
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:07:07 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef process_sensors_private_h_
-#define process_sensors_private_h_
+#ifndef PROCESS_SENSORS_PRIVATE_H_
+#define PROCESS_SENSORS_PRIVATE_H_
 #include "rtwtypes.h"
 #include "zero_crossing_types.h"
 #include "process_sensors_types.h"
-#endif                                 // process_sensors_private_h_
+#endif                                 // PROCESS_SENSORS_PRIVATE_H_
 
 //
 // File trailer for generated code.

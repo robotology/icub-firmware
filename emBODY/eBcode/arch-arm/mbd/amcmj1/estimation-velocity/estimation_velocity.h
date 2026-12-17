@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'estimation_velocity'.
 //
 // Model version                  : 8.11
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Tue Oct 20 12:02:28 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 14:51:08 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -27,7 +27,6 @@ struct DW_estimation_velocity_f_T {
   real32_T DelayLine_Buff[15];         // '<S2>/Delay Line'
   int32_T DelayLine_BUFF_OFFSET;       // '<S2>/Delay Line'
   uint32_T CircBufIdx;                 // '<S3>/Delay'
-  dsp_simulink_QRSolver_estimation_velocity_T obj;// '<S4>/QR Solver'
   boolean_T objisempty;                // '<S4>/QR Solver'
 };
 

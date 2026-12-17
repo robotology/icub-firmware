@@ -8,16 +8,16 @@
 // Code generated for Simulink model 'estimation_velocity'.
 //
 // Model version                  : 8.11
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Thu Oct 16 10:36:40 2025
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:06:52 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef estimation_velocity_private_h_
-#define estimation_velocity_private_h_
+#ifndef ESTIMATION_VELOCITY_PRIVATE_H_
+#define ESTIMATION_VELOCITY_PRIVATE_H_
 #include "rtwtypes.h"
 #include "estimation_velocity_types.h"
 
@@ -26,7 +26,7 @@ extern const real32_T rtCP_pooled_Az3IVI54Pn7X[32];
 #define rtCP_Constant_Value_c          rtCP_pooled_Az3IVI54Pn7X  // Computed Parameter: rtCP_Constant_Value_c
                                                                  //  Referenced by: '<S4>/Constant'
 
-#endif                                 // estimation_velocity_private_h_
+#endif                                 // ESTIMATION_VELOCITY_PRIVATE_H_
 
 //
 // File trailer for generated code.

@@ -7,20 +7,20 @@
 //
 // Code generated for Simulink model 'supervisor'.
 //
-// Model version                  : 5.37
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Mon Oct 20 16:45:51 2025
+// Model version                  : 6.16
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:06:57 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef supervisor_private_h_
-#define supervisor_private_h_
+#ifndef SUPERVISOR_PRIVATE_H_
+#define SUPERVISOR_PRIVATE_H_
 #include "rtwtypes.h"
 #include "supervisor_types.h"
-#endif                                 // supervisor_private_h_
+#endif                                 // SUPERVISOR_PRIVATE_H_
 
 //
 // File trailer for generated code.

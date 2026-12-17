@@ -8,8 +8,8 @@
 // Code generated for Simulink model 'can_decoder'.
 //
 // Model version                  : 11.0
-// Simulink Coder version         : 26.1 (R2026a) 20-Nov-2025
-// C/C++ source code generated on : Thu Jul  9 10:00:28 2026
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:13:13 2026
 //
 
 #ifndef RTW_DEFINES_H_

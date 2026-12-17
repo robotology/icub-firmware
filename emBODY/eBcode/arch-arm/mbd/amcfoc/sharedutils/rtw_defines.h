@@ -7,20 +7,20 @@
 //
 // Code generated for Simulink model 'iterative_motion_controller'.
 //
-// Model version                  : 5.22
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Thu Oct 16 10:37:16 2025
+// Model version                  : 5.33
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:08:03 2026
 //
 
-#ifndef rtw_defines_h_
-#define rtw_defines_h_
+#ifndef RTW_DEFINES_H_
+#define RTW_DEFINES_H_
 #include "rtwtypes.h"
 
 // Exported data define
 // Definition for custom storage class: Define
 #define MAX_EVENTS_PER_TICK            4                         // The maximum number of events (e.g. messages related to control mode, setpoint...) that can be processed by the architectural model in a step().
 #define N_MOTORS                       2
-#endif                                 // rtw_defines_h_
+#endif                                 // RTW_DEFINES_H_
 
 //
 // File trailer for generated code.

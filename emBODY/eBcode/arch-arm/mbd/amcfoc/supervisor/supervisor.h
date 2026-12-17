@@ -7,17 +7,17 @@
 //
 // Code generated for Simulink model 'supervisor'.
 //
-// Model version                  : 5.37
-// Simulink Coder version         : 25.2 (R2025b) 28-Jul-2025
-// C/C++ source code generated on : Mon Oct 20 16:45:51 2025
+// Model version                  : 6.16
+// Simulink Coder version         : 26.2 (R2026b) 22-May-2026
+// C/C++ source code generated on : Thu Dec 17 15:06:57 2026
 //
 // Target selection: ert.tlc
 // Embedded hardware selection: ARM Compatible->ARM Cortex-M
 // Code generation objectives: Unspecified
 // Validation result: Not run
 //
-#ifndef supervisor_h_
-#define supervisor_h_
+#ifndef SUPERVISOR_H_
+#define SUPERVISOR_H_
 #include "rtwtypes.h"
 #include "supervisor_types.h"
 
@@ -44,6 +44,7 @@ struct DW_supervisor_f_T {
   real_T tzeroalign;                   // '<Root>/Supervisor'
   real_T v_threshold;                  // '<Root>/Supervisor'
   real_T trajectoryVelocity;           // '<Root>/Supervisor'
+  real_T watchdog;                     // '<Root>/Supervisor'
   real32_T diff_index;                 // '<Root>/Supervisor'
   int32_T sfEvent;                     // '<Root>/Supervisor'
   uint32_T temporalCounter_i1;         // '<Root>/Supervisor'
@@ -67,7 +68,6 @@ struct DW_supervisor_f_T {
   uint8_T motor_id_to_configure_prev;  // '<Root>/Supervisor'
   uint8_T motor_id_to_configure_start; // '<Root>/Supervisor'
   boolean_T areLimitsSet;              // '<Root>/Supervisor'
-  boolean_T param_is_set;              // '<Root>/Supervisor'
   boolean_T cfg_is_set;                // '<Root>/Supervisor'
   boolean_T ExternalFlags_fault_button_prev;// '<Root>/Supervisor'
   boolean_T ExternalFlags_fault_button_start;// '<Root>/Supervisor'
@@ -104,7 +104,7 @@ extern void supervisor(const ExternalFlags *rtu_ExternalFlags, const
 //  '<Root>' : 'supervisor'
 //  '<S1>'   : 'supervisor/Supervisor'
 
-#endif                                 // supervisor_h_
+#endif                                 // SUPERVISOR_H_
 
 //
 // File trailer for generated code.
