@@ -63,7 +63,11 @@ namespace embot::hw::can {
 
 namespace embot::hw::can {
                        
-    constexpr PROP can1p = { .handle = &hfdcan2 };  
+    // clock: 168 MHz                         arbitration       mbps1             mbps2             mbps4             mbps5: 4.94
+    constexpr bsp::fd::PROP can1fd { 168000000, {1, 133, 34, 34}, {{ {4, 31, 10, 10}, {2, 31, 10, 10}, {1, 31, 10, 10}, {1, 25, 8, 8} }} };
+    static_assert(can1fd.isvalid(), "wrong timing of CAN FD");
+    
+    constexpr PROP can1p = { .handle = &hfdcan2, .fdprop = &can1fd };  
         
     constexpr BSP thebsp {        
         // maskofsupported

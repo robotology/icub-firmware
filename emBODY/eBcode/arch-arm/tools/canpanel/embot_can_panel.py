@@ -6,7 +6,8 @@
     python embot_can_panel.py --run blocked --adr 1                     one test in the terminal, w/out window
     python embot_can_panel.py --run all --adr 1
 
-The CAN is always at 1 Mbps. Vector and the others go through python-can, esd through its ntcan.dll.
+The CAN is always at 1 Mbps, only the test canfd also uses higher data rates. Vector and the others go through python-can,
+esd through its ntcan.dll.
 To add a test: write a class derived from Harness and put it in HARNESSES. Its tab appears by itself.
 """
 import argparse
@@ -47,6 +48,7 @@ class Frame:
     data: bytes = b""
     time: float = 0.0
     fd: bool = False
+    brs: bool = False           # CAN FD only: the data are sent at the data rate
 
 
 def request(cls, adr, *data):
@@ -94,7 +96,7 @@ def decode(f):
     cls, src, dst = (f.id >> 8) & 7, (f.id >> 4) & 0xF, f.id & 0xF
     d, n = f.data, len(f.data)
     if f.fd:
-        return f"CAN FD frame, {n} bytes"
+        return f"CAN FD frame, {n} bytes" + (", at the data rate" if f.brs else "")
     if cls in STREAMING:
         return f"{CLASSES[cls]} from {src}, type {dst}"
     if n == 0:
@@ -157,17 +159,21 @@ def parse_frame(idtext, datatext):
 # --------------------------------------------------------------------------------------------------------------------
 
 class PythonCan:
-    def __init__(self, interface, channel, app_name, fd):
+    # the data rate [Mbps] and its timing (prescaler, tseg1, tseg2) w/ a clock of 80 MHz. the sample point is at 75 %, 80 % for 8
+    DATARATES = {1: (2, 29, 10), 2: (1, 29, 10), 4: (1, 14, 5), 5: (1, 11, 4), 8: (1, 7, 2)}
+
+    def __init__(self, interface, channel, app_name, fd, rate):
         import can
         self._can = can
         kw = dict(interface=interface, channel=channel)
         if interface == "vector":
             kw.update(channel=int(channel), app_name=None if app_name.lower() in ("", "none") else app_name)
         if fd:
-            # 1 Mbps w/ sample point at 80 %. the data phase at 2 Mbps is never used: the frames have no bit rate switch
+            # 1 Mbps w/ sample point at 80 %. the data rate is used only by the frames w/ bit rate switch
+            brp, tseg1, tseg2 = self.DATARATES[rate]
             kw.update(timing=can.BitTimingFd(f_clock=80_000_000,
                                              nom_brp=1, nom_tseg1=63, nom_tseg2=16, nom_sjw=16,
-                                             data_brp=1, data_tseg1=29, data_tseg2=10, data_sjw=10))
+                                             data_brp=brp, data_tseg1=tseg1, data_tseg2=tseg2, data_sjw=tseg2))
         else:
             kw.update(bitrate=1_000_000)
         self._bus = can.Bus(**kw)
@@ -176,60 +182,101 @@ class PythonCan:
         m = self._bus.recv(0.05)
         if m is None or m.is_error_frame or m.is_extended_id or not m.is_rx:
             return None
-        return Frame(m.arbitration_id, bytes(m.data), m.timestamp, m.is_fd)
+        return Frame(m.arbitration_id, bytes(m.data), m.timestamp, m.is_fd, m.bitrate_switch)
 
     def write(self, f):
         self._bus.send(self._can.Message(arbitration_id=f.id, data=f.data, is_extended_id=False, is_fd=f.fd,
-                                         bitrate_switch=False))
+                                         bitrate_switch=f.brs))
 
     def close(self):
         self._bus.shutdown()
 
 
 class Esd:
-    """adapters of esd (e.g. CAN-USB/2) by means of the NTCAN API. classic CAN only"""
+    """adapters of esd (e.g. CAN-USB/2, CAN-USB/400-FD) by means of the NTCAN API, version 5 or later for CAN FD"""
 
     class CMSG(ctypes.Structure):
         _fields_ = [("id", ctypes.c_int32), ("len", ctypes.c_uint8), ("msg_lost", ctypes.c_uint8),
                     ("reserved", ctypes.c_uint8 * 2), ("data", ctypes.c_uint8 * 8)]
 
-    def __init__(self, interface, channel, app_name, fd):
-        if fd:
-            raise RuntimeError("CAN FD is not supported w/ esd: use the Vector")
+    class CMSG_X(ctypes.Structure):
+        _fields_ = [("id", ctypes.c_int32), ("len", ctypes.c_uint8), ("msg_lost", ctypes.c_uint8),
+                    ("reserved", ctypes.c_uint8), ("esi", ctypes.c_uint8), ("data", ctypes.c_uint8 * 64),
+                    ("timestamp", ctypes.c_uint64)]
+
+    class BAUDRATE_X(ctypes.Structure):
+        # tdc (4 bytes) is 0: the adapter compensates the delay of the transceiver by itself
+        _fields_ = [("mode", ctypes.c_uint16), ("flags", ctypes.c_uint16), ("tdc", ctypes.c_uint8 * 4),
+                    ("arb", ctypes.c_uint16 * 4), ("data", ctypes.c_uint16 * 4)]    # brp, tseg1, tseg2, sjw
+
+    MODE_FD = 0x00040000                    # NTCAN_MODE_FD
+    BAUDRATE_MODE_BTR, BAUDRATE_FLAG_FD = 3, 0x0001
+    LEN_FD, LEN_NO_BRS = 0x80, 0x10         # in the field len. the bits 0-3 are the DLC
+    GET_TIMESTAMP_FREQ = 0x0007
+    SIZES = (*range(9), 12, 16, 20, 24, 32, 48, 64)
+
+    def __init__(self, interface, channel, app_name, fd, rate):
         self._dll = ctypes.WinDLL("ntcan.dll")
         self._h = ctypes.c_void_p()
-        self._check(self._dll.canOpen(ctypes.c_int(int(channel)), ctypes.c_uint32(0), ctypes.c_int32(1000),
+        self._fd, self._freq = fd, 0
+        if fd and not hasattr(self._dll, "canSetBaudrateX"):
+            raise RuntimeError("this ntcan.dll does not support CAN FD: update the driver of esd")
+        self._check(self._dll.canOpen(ctypes.c_int(int(channel)), ctypes.c_uint32(self.MODE_FD if fd else 0), ctypes.c_int32(1000),
                                       ctypes.c_int32(1000), ctypes.c_int32(500), ctypes.c_int32(50),
                                       ctypes.byref(self._h)), "canOpen")
-        self._check(self._dll.canSetBaudrate(self._h, ctypes.c_uint32(0)), "canSetBaudrate")     # 0 is 1 Mbps
-        for i in range(0x800):
-            self._check(self._dll.canIdAdd(self._h, ctypes.c_int32(i)), "canIdAdd")
+        try:
+            if fd:
+                brp, tseg1, tseg2 = PythonCan.DATARATES[rate]       # the clock is 80 MHz, as for the Vector
+                b = self.BAUDRATE_X(self.BAUDRATE_MODE_BTR, self.BAUDRATE_FLAG_FD)
+                b.arb[:], b.data[:] = (1, 63, 16, 16), (brp, tseg1, tseg2, min(tseg2, 8))
+                self._check(self._dll.canSetBaudrateX(self._h, ctypes.byref(b)), "canSetBaudrateX")
+                freq = ctypes.c_uint64(0)
+                if self._dll.canIoctl(self._h, ctypes.c_uint32(self.GET_TIMESTAMP_FREQ), ctypes.byref(freq)) == 0:
+                    self._freq = freq.value
+            else:
+                self._check(self._dll.canSetBaudrate(self._h, ctypes.c_uint32(0)), "canSetBaudrate")     # 0 is 1 Mbps
+            for i in range(0x800):
+                self._check(self._dll.canIdAdd(self._h, ctypes.c_int32(i)), "canIdAdd")
+        except Exception:
+            self.close()
+            raise
 
     def _check(self, result, what):
         if result != 0:
             raise RuntimeError(f"NTCAN {what}: error 0x{result & 0xFFFFFFFF:08X}")
 
     def read(self):
-        m, n = self.CMSG(), ctypes.c_int32(1)
-        if self._dll.canRead(self._h, ctypes.byref(m), ctypes.byref(n), None) != 0 or n.value != 1:
+        m, n = (self.CMSG_X if self._fd else self.CMSG)(), ctypes.c_int32(1)
+        fn = self._dll.canReadX if self._fd else self._dll.canRead
+        if fn(self._h, ctypes.byref(m), ctypes.byref(n), None) != 0 or n.value != 1:
             return None
         if m.id & ~0x7FF:       # extended id or event
             return None
-        return Frame(m.id, bytes(m.data[:min(m.len & 0x0F, 8)]), time.perf_counter())
+        fd = self._fd and bool(m.len & self.LEN_FD)
+        size = self.SIZES[m.len & 0x0F] if fd else min(m.len & 0x0F, 8)
+        when = m.timestamp / self._freq if self._freq else time.perf_counter()
+        return Frame(m.id, bytes(m.data[:size]), when, fd, fd and not m.len & self.LEN_NO_BRS)
 
     def write(self, f):
-        m, n = self.CMSG(), ctypes.c_int32(1)
-        m.id, m.len = f.id, len(f.data)
+        if f.fd and not self._fd:
+            raise RuntimeError("the adapter is not in CAN FD mode")
+        m, n = (self.CMSG_X if self._fd else self.CMSG)(), ctypes.c_int32(1)
+        m.id, m.len = f.id, self.SIZES.index(len(f.data))
+        if f.fd:
+            m.len |= self.LEN_FD | (0 if f.brs else self.LEN_NO_BRS)
         for i, b in enumerate(f.data):
             m.data[i] = b
-        self._check(self._dll.canSend(self._h, ctypes.byref(m), ctypes.byref(n)), "canSend")
+        fn = self._dll.canSendX if self._fd else self._dll.canSend
+        self._check(fn(self._h, ctypes.byref(m), ctypes.byref(n)), "canSend")
+        if n.value != 1:
+            raise RuntimeError("NTCAN canSend: the tx queue is full")
 
     def close(self):
         self._dll.canClose(self._h)
 
 
-def open_adapter(interface, channel, app_name, fd):
-    return (Esd if interface == "esd" else PythonCan)(interface, channel, app_name, fd)
+def open_adapter(interface, channel, app_name, fd, rate):
+    return (Esd if interface == "esd" else PythonCan)(interface, channel, app_name, fd, rate)
 
 
 class Link:
@@ -241,11 +288,11 @@ class Link:
         self.trace = collections.deque(maxlen=5000)     # (time, "TX" / "RX", frame)
         self._lock = threading.Lock()
         self._adapter = None
-        self.fd = False
+        self.fd, self.rate = False, 2
         self._open()
 
     def _open(self):
-        self._adapter = open_adapter(*self._cfg, self.fd)
+        self._adapter = open_adapter(*self._cfg, self.fd, self.rate)
         self._run = threading.Event()
         self._run.set()
         self._thread = threading.Thread(target=self._loop, args=(self._adapter, self._run), daemon=True)
@@ -277,10 +324,12 @@ class Link:
             except Exception:
                 pass
 
-    def reopen(self, fd=None):
+    def reopen(self, fd=None, rate=None):
         self.close()
         if fd is not None:
             self.fd = fd
+        if rate is not None:
+            self.rate = rate
         self._open()
 
     def send(self, f, trace=True):
@@ -388,8 +437,8 @@ class NotDone(Exception):
 class Context:
     """what a test can use. ui must have log(text), tell(text) and ask(text, button), which waits for the button"""
 
-    def __init__(self, link, adr, ui):
-        self.link, self.adr, self.ui = link, adr, ui
+    def __init__(self, link, adr, ui, rate=1):
+        self.link, self.adr, self.ui, self.rate = link, adr, ui, rate
         self.stop = threading.Event()
 
     def check(self):
@@ -425,6 +474,7 @@ class Harness:
     description = ""
     rounds = 10
     fd = False                  # True if the adapter must be opened in CAN FD mode
+    rates = ()                  # the data rates [Mbps] among which the user can choose
     confirm = None              # a text that the user must confirm before the test
 
     def unsuitable(self, board):
@@ -540,7 +590,188 @@ class BusOff(Harness):
         return PASS, f"back {rounds} times of {rounds}"
 
 
-HARNESSES = [Blocked(), FDframe(), BusOff()]
+FDTEST = 6                      # the class used by the messages of the firmware examples/can-fd of the amcbldc
+FD_INFO, FD_ECHO, FD_BURST, FD_STATISTICS, FD_CLEAR, FD_DATARATE = range(6)
+FD_VERSIONS = {1: 9, 2: 11}     # of these messages: how many values has the reply to STATISTICS
+FD_SIZES = (*range(2, 9), 12, 16, 20, 24, 32, 48, 64)
+
+
+class CanFD(Harness):
+    """classic, CAN FD and CAN FD w/ bit rate switch, mixed. it needs the firmware examples/can-fd, which sends back
+    every frame w/ the bits inverted: so, it must receive and transmit it correctly"""
+    name = "canfd"
+    description = "CAN FD in both directions, at the chosen data rate. The board must have the firmware can-fd."
+    fd = True
+    rates = tuple(PythonCan.DATARATES)
+    FORMATS = ("classic", "fd", "fd+brs")       # in the order of embot::hw::can::fd::Format
+    WINDOW = 8                                  # requests sent w/out waiting
+    NBURST = 500
+    STATS = ("tx dropped", "tx refused", "tx failed", "rx dropped", "rx lost", "rx discarded", "bus-off", "tx max fill", "rx max fill",
+             "bus errors", "data phase errors")
+    ERRORS = STATS[:7]
+
+    def __init__(self):
+        self.n = 0
+        self.nstats = {}        # address: how many values has the reply to STATISTICS
+        self.others = []        # the contexts of the other boards on the bus
+
+    def send(self, ctx, cmd, *data, fmt=0):
+        self.n = (self.n + 1) & 0xFF
+        f = request(FDTEST, ctx.adr, cmd, self.n, *data)
+        f.fd, f.brs = fmt > 0, fmt > 1
+        ctx.link.send(f)
+        return f
+
+    def isreply(self, ctx, f, cmd):
+        return f.id == (FDTEST << 8 | ctx.adr << 4) and len(f.data) >= 2 and f.data[0] == cmd
+
+    def ask(self, ctx, cmd, *data, count=1, timeout=0.3):
+        """the replies to a command in classic format"""
+        ctx.link.clear()
+        q = self.send(ctx, cmd, *data)
+        return ctx.link.wait(lambda f: self.isreply(ctx, f, cmd) and f.data[1] == q.data[1] and not f.fd, timeout, count)
+
+    def prepare(self, ctx):
+        """every board on the bus must have the same data rate: one w/ another data rate destroys the frames of the others"""
+        self.others = []
+        for adr in sorted({b.adr for b in discover(ctx.link)} - {ctx.adr}):
+            o = Context(ctx.link, adr, ctx.ui, ctx.rate)
+            o.stop = ctx.stop
+            self.others.append(o)
+        for c in (*self.others, ctx):
+            try:
+                self.setrate(c)
+            except NotDone as e:
+                raise NotDone(f"{e}. Disconnect board {c.adr}") if c is not ctx else e
+        for c in (*self.others, ctx):
+            if not self.ask(c, FD_CLEAR):
+                raise NotDone(f"board {c.adr}: no answer to the command CLEAR")
+
+    def setrate(self, ctx):
+        """it verifies the firmware and it gives it the data rate"""
+        code = self.rates.index(ctx.rate)
+        got = self.ask(ctx, FD_INFO)
+        if not got or len(got[0].data) != 6:
+            raise NotDone(f"board {ctx.adr} does not have the firmware can-fd")
+        if got[0].data[2] not in FD_VERSIONS:
+            raise NotDone(f"the firmware can-fd has version {got[0].data[2]} of the messages, unknown to the panel")
+        self.nstats[ctx.adr] = FD_VERSIONS[got[0].data[2]]
+        if got[0].data[3] != code:
+            ctx.log(f"board {ctx.adr} restarts w/ data rate {ctx.rate} Mbps")
+            self.send(ctx, FD_DATARATE, code, ~code & 0xFF)
+            end = time.perf_counter() + 10.0
+            while True:
+                ctx.sleep(0.2)
+                got = self.ask(ctx, FD_INFO)
+                if got and got[0].data[3] == code:
+                    break
+                if time.perf_counter() > end:
+                    raise NotDone(f"board {ctx.adr} has not changed the data rate: maybe it does not support it")
+
+    def echo(self, ctx, fmt):
+        """every size of a format. it returns how many replies are correct, how many are expected"""
+        sizes = FD_SIZES[:7] if fmt == 0 else FD_SIZES
+        waiting, good = {}, 0
+        todo = list(sizes)
+        ctx.link.clear()
+        while todo or waiting:
+            ctx.check()
+            while todo and len(waiting) < self.WINDOW:
+                size = todo.pop(0)
+                q = self.send(ctx, FD_ECHO, *((self.n * 7 + 29 * i) & 0xFF for i in range(size - 2)), fmt=fmt)
+                waiting[q.data[1]] = q
+            got = ctx.link.wait(lambda f: self.isreply(ctx, f, FD_ECHO) and f.data[1] in waiting, 0.3, 1)
+            if not got:
+                break
+            f = got[0]
+            q = waiting.pop(f.data[1])
+            if (f.fd, f.brs) == (q.fd, q.brs) and f.data[2:] == bytes(b ^ 0xFF for b in q.data[2:]):
+                good += 1
+            else:
+                ctx.log(f"  {self.FORMATS[fmt]}, {len(q.data)} bytes: wrong reply, {len(f.data)} bytes")
+        return good, len(sizes)
+
+    def burst(self, ctx, fmt, size):
+        """the board sends many frames as fast as it can. it returns how many arrive in order and the rate in kbyte/s"""
+        ctx.link.clear()
+        q = self.send(ctx, FD_BURST, fmt, size, self.NBURST & 0xFF, self.NBURST >> 8)
+        got = ctx.link.wait(lambda f: self.isreply(ctx, f, FD_BURST) and f.data[1] == q.data[1], 3.0, self.NBURST)
+        good = 0
+        for f in got:
+            if (f.fd, f.brs, len(f.data)) == (fmt > 0, fmt > 1, size) and int.from_bytes(f.data[2:4], "little") == good \
+                    and all(b == (good + i) & 0xFF for i, b in enumerate(f.data[4:], 4)):
+                good += 1
+        seconds = got[-1].time - got[0].time if len(got) > 1 else 0.0
+        return good, (len(got) - 1) * size / seconds / 1000 if seconds > 0 else 0.0
+
+    def statistics(self, ctx):
+        return self.ask(ctx, FD_STATISTICS, count=self.nstats[ctx.adr])
+
+    def recover(self, ctx):
+        """the replies w/ the statistics after a failure. also the adapter may be in bus-off, so it must be opened again"""
+        end = time.perf_counter() + 5.0
+        while time.perf_counter() < end and not ctx.stop.is_set():
+            try:
+                ctx.link.reopen()
+                time.sleep(0.1)
+                got = self.statistics(ctx)
+                if len(got) == self.nstats[ctx.adr]:
+                    return got
+            except Exception:
+                time.sleep(0.5)
+        return []
+
+    def values(self, ctx, got):
+        """the statistics of the board, from its replies"""
+        values = {self.STATS[f.data[2]]: int.from_bytes(f.data[4:8], "little") for f in got if f.data[2] < len(self.STATS)}
+        ctx.log(f"statistics of board {ctx.adr}: " + (", ".join(f"{k} {v}" for k, v in values.items()) or "no answer from the board"))
+        return values
+
+    def run(self, ctx, rounds):
+        self.prepare(ctx)
+        got = []
+        try:
+            for r in range(rounds):
+                res = []
+                for fmt, name in enumerate(self.FORMATS):
+                    good, n = self.echo(ctx, fmt)
+                    res.append(f"{name} {good}/{n}")
+                    if good != n:
+                        ctx.log(f"round {r + 1:2}: " + ", ".join(res))
+                        ctx.log("the board may insist w/ a frame that nobody takes: switch it off and on")
+                        return FAIL, f"{name} at {ctx.rate} Mbps: {good} replies of {n}" if fmt == 2 else f"{name}: {good} replies of {n}"
+                ctx.log(f"round {r + 1:2}: " + ", ".join(res))
+            for fmt, size in ((0, 8), (1, 64), (2, 64)):
+                ctx.check()
+                good, speed = self.burst(ctx, fmt, size)
+                ctx.log(f"burst of {self.NBURST} frames, {self.FORMATS[fmt]}, {size} bytes: {good} in order, {speed:.0f} kbyte/s")
+                if good != self.NBURST:
+                    return FAIL, f"burst {self.FORMATS[fmt]}: {good} frames of {self.NBURST}"
+            got = self.statistics(ctx)
+            if len(got) != self.nstats[ctx.adr]:
+                return FAIL, "no statistics from the board"
+            values = self.values(ctx, got)
+            bad = [f"{k} {values[k]}" for k in self.ERRORS if values.get(k)]
+            if bad:
+                return FAIL, "statistics: " + ", ".join(bad)
+            detail = f"{ctx.rate} Mbps, {rounds} rounds, {speed:.0f} kbyte/s"
+            if "bus errors" in values:      # not a failure: the hardware has sent those frames again. but it tells the margin
+                where = " also in the data phase" if values["data phase errors"] else ""
+                detail += f", {values['bus errors']} bus errors{where}"
+            for o in self.others:           # they check all the frames and they destroy the ones that they see wrong
+                detail += f"; board {o.adr}: {self.values(o, self.statistics(o)).get('bus errors', 'unknown')} bus errors"
+            return PASS, detail
+        finally:        # before the adapter goes back to classic CAN, the CAN FD frames must be over
+            end = time.perf_counter() + 2.0
+            while time.perf_counter() < end and ctx.link.wait(lambda f: True, 0.1, 1):
+                pass
+            if not got and not ctx.stop.is_set():       # the test has failed before its end: the statistics may tell why
+                self.values(ctx, self.recover(ctx))
+                for o in self.others:
+                    self.values(o, self.statistics(o))
+
+
+HARNESSES = [Blocked(), FDframe(), BusOff(), CanFD()]
 
 
 def run_harness(h, ctx, rounds):
@@ -561,7 +792,7 @@ def run_harness(h, ctx, rounds):
         if (why := h.unsuitable(board)):
             raise NotDone(why)
         if h.fd:
-            ctx.link.reopen(fd=True)
+            ctx.link.reopen(fd=True, rate=ctx.rate if h.rates else None)
             if not ctx.alive(0.5):
                 raise NotDone("no answer w/ the adapter in CAN FD mode")
         return board, *h.run(ctx, rounds)
@@ -598,12 +829,13 @@ def run_terminal(a):
     link = Link(a.interface, a.channel, a.app_name)
     results = []
     try:
-        for h in [x for x in HARNESSES if a.run in ("all", x.name)]:
+        # canfd needs its own firmware, so it is not in all
+        for h in [x for x in HARNESSES if a.run == x.name or (a.run == "all" and not x.rates)]:
             print(f"\n--- {h.name}: {h.description}")
             if h.confirm and input(f"  {h.confirm}? [yes/no] ").strip().lower() != "yes":
                 results.append((h.name, NOTDONE, f"not confirmed: {h.confirm}"))
                 continue
-            board, verdict, detail = run_harness(h, Context(link, a.adr, Terminal()), a.rounds or h.rounds)
+            board, verdict, detail = run_harness(h, Context(link, a.adr, Terminal(), a.rate), a.rounds or h.rounds)
             print(f"  {verdict}: {detail}" + (f" [{board}]" if board else ""))
             results.append((h.name, verdict, detail))
             if a.run == "all" and verdict == FAIL:
@@ -693,6 +925,8 @@ TIPS = {
     "SEND": "id: hexadecimal, standard. data: up to 8 bytes, hexadecimal.",
     "repeat": "SEND every so many ms, until STOP. The period is not precise.",
     "streaming": "It does not show the frames that the boards stream.",
+    "rate": "The speed of the data when the frame has the bit rate switch. The arbitration is always at 1 Mbps.\n"
+            "If the board has another one, the panel changes it and the board restarts.",
     "note": "A free text for the results, e.g. which firmware is on the board.",
     "report": "It copies the results of all the tests as a markdown table.",
 }
@@ -1026,6 +1260,12 @@ class HarnessPage:
         ttk.Label(r, text="adr").pack(side="left", padx=(4, 2))
         ttk.Entry(r, textvariable=w.adr, width=4).pack(side="left", padx=(0, 6))
         self.rounds = w.entry(r, "rounds", str(h.rounds), 5)
+        self.rate = tk.StringVar(value=str(h.rates[0]) if h.rates else "1")
+        if h.rates:
+            ttk.Label(r, text="data rate [Mbps]").pack(side="left", padx=(4, 2))
+            c = ttk.Combobox(r, textvariable=self.rate, values=[str(x) for x in h.rates], width=4, state="readonly")
+            c.pack(side="left", padx=(0, 6))
+            Tooltip(c, TIPS["rate"])
         self.note = w.entry(r, "note", "", 28, TIPS["note"])
         w.button(r, "RUN", self.run)
         w.button(r, "STOP", self.stop)
@@ -1090,7 +1330,7 @@ class HarnessPage:
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
         self.text.configure(state="disabled")
-        ctx = w.ctx = Context(w.link, adr, self)
+        ctx = w.ctx = Context(w.link, adr, self, int(self.rate.get()))
         w.status.set(f"{self.h.name}: running")
 
         def done(_ok, value):
@@ -1131,6 +1371,7 @@ def main(argv=None):
     p.add_argument("--open", action="store_true", help="open the CAN at startup")
     p.add_argument("--run", choices=["all", *(h.name for h in HARNESSES)], help="run the test in the terminal, w/out window")
     p.add_argument("--rounds", type=int, default=None, help="w/ --run: repetitions, default 10")
+    p.add_argument("--rate", type=int, default=1, choices=sorted(PythonCan.DATARATES), help="w/ --run canfd: data rate in Mbps, default 1")
     a = p.parse_args(argv)
     if a.run:
         return run_terminal(a)

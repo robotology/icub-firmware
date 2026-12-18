@@ -1,0 +1,16 @@
+; a single application on the CM4, at the beginning of the second bank of flash.
+; - FLASH: 512k @ 0x08100000
+; - RAM: SRAM1 + SRAM2 joined together @ 0x10000000. the last 64 bytes are not used because they are reserved to the IPC
+
+LR_IROM1 0x08100000 0x00080000  {    ; load region size_region
+  
+  ER_IROM1 0x08100000 0x00080000  {  ; load address = execution address
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+  }
+  
+  RW_IRAM1 0x10000000 0x0003FFC0  {
+   .ANY (+RW +ZI)
+  }
+}

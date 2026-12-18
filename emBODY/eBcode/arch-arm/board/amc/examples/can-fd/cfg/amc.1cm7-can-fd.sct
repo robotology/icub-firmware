@@ -1,0 +1,18 @@
+; the application of the CM7, in its usual partition.
+; - FLASH: 512k @ 0x08060000, after eLoader and eUpdater
+; - RAM: AXI SRAM @ 0x24000000. the IPC w/ the eLoader stays at 0x2001FFC0, where shalBASE.c places it
+
+LR_IROM1 0x08060000 0x00080000  {    ; load region size_region
+  
+  ER_IROM1 0x08060000 0x00080000  {  ; load address = execution address
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+   .ANY (+XO)
+  }
+  
+  RW_IRAM2 0x24000000 0x0007FFC0  {
+   .ANY (+RW +ZI)
+  }
+}
+
