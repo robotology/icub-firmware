@@ -69,8 +69,13 @@ namespace embot::hw::can {
 //    FDCAN_HandleTypeDef hfdcan1 {};
     FDCAN_HandleTypeDef hfdcan2 {};    
     
+    // the same for every CAN of the board
+    // clock: 100 MHz                        arbitration      mbps1           mbps2           mbps4           mbps5
+    constexpr bsp::fd::PROP canfd { 100000000, {1, 79, 20, 20}, {{ {4, 18, 6, 6}, {2, 18, 6, 6}, {1, 18, 6, 6}, {1, 14, 5, 5} }} };
+    static_assert(canfd.isvalid(), "wrong timing of CAN FD");
+    
 //    constexpr PROP can1p = { .handle = &hfdcan1 }; 
-    constexpr PROP can2p = { .handle = &hfdcan2 };    
+    constexpr PROP can2p = { .handle = &hfdcan2, .fdprop = &canfd };    
         
     constexpr BSP thebsp {        
         // maskofsupported

@@ -55,6 +55,8 @@ using namespace std;
 //   (c) the queues are protected by a short critical section and not by the enable status of the CAN interrupts,
 //   (d) recovery from bus-off on FDCAN, 
 //   (e) statistics.
+//   (f) CAN FD on the FDCAN.
+//   (g) the protocol errors, counted by the peripheral. there is no interrupt for each one, else a broken bus would load the CPU
 // --------------------------------------------------------------------------------------------------------------------
 
 #undef debug_DISABLE_HAL_FDCAN_ConfigGlobalFilter
@@ -75,7 +77,10 @@ namespace embot::hw::can {
     
     result_t disable(embot::hw::CAN p)  { return resNOK; }
     
+    bool fd::supported(embot::hw::CAN p) { return false; }
+    bool fd::supported(embot::hw::CAN p, fd::DataRate r) { return false; }
     result_t put(embot::hw::CAN p, const Frame &frame)  { return resNOK; }
+    result_t put(embot::hw::CAN p, const fd::Frame &frame)  { return resNOK; }
     
     std::uint8_t outputqueuesize(embot::hw::CAN p)  { return 0; }
     
@@ -84,6 +89,7 @@ namespace embot::hw::can {
     std::uint8_t inputqueuesize(embot::hw::CAN p)  { return 0; }
     
     result_t get(embot::hw::CAN p, Frame &frame, std::uint8_t &remaining)  { return resNOK; }    
+    result_t get(embot::hw::CAN p, fd::Frame &frame, std::uint8_t &remaining)  { return resNOK; }
     
     result_t getstatistics(embot::hw::CAN p, Statistics &statistics)  { return resNOK; }
     
@@ -118,8 +124,10 @@ namespace embot::hw::can {
     // it does not stop other threads. BASEPRI cannot mask priority 0, used by CAN on the amcbldc. so, we mask everything.
     using embot::hw::sys::CriticalSection;
     
-    // use it only inside a CriticalSection
+    // use them only inside a CriticalSection.
+    // the items of FDFrameQueue are bigger: only the queues of the chosen mode get memory
     using FrameQueue = embot::core::utils::CircularQueue<Frame, std::uint8_t>;
+    using FDFrameQueue = embot::core::utils::CircularQueue<fd::Frame, std::uint8_t>;
         
     struct CANdata
     {
@@ -127,11 +135,20 @@ namespace embot::hw::can {
         embot::hw::can::CAN_Handle *handle {nullptr};
         FrameQueue txQ {};
         FrameQueue rxQ {};
+        FDFrameQueue txfdQ {};
+        FDFrameQueue rxfdQ {};
+#if defined(HAL_FDCAN_MODULE_ENABLED)
+        bool fdenabled {false};
+#else
+        static constexpr bool fdenabled {false};    // so that the compiler removes the code of CAN FD
+#endif        
         std::uint8_t inflight {0};  // frames given to the peripheral whose transmission is not notified yet
         bool notifyempty {false};   // true if txqueueempty must be called when everything is transmitted
         Statistics statistics {};
         
         constexpr CANdata() = default;
+        std::uint8_t txsize() const { return fdenabled ? txfdQ.size() : txQ.size(); }
+        std::uint8_t rxsize() const { return fdenabled ? rxfdQ.size() : rxQ.size(); }
     };
     
    
@@ -158,6 +175,7 @@ namespace embot::hw::can {
     static void s_rx_drain(embot::hw::CAN p);      
     static bool s_registercallbacks(embot::hw::can::CAN_Handle *hcan);
     static bool s_startdriver(embot::hw::can::CAN_Handle *hcan);
+    static bool s_fd_configure(embot::hw::can::CAN_Handle *hcan, const bsp::fd::PROP &prop, fd::DataRate rate);
     static bool s_filters_init(embot::hw::can::CAN_Handle *hcan);
     bool s_filters_set_all(embot::hw::can::CAN_Handle *hcan, bool acceptextended);
     static result_t s_filters_set(embot::hw::can::CAN_Handle *hcan, std::uint8_t address);
@@ -170,6 +188,7 @@ namespace embot::hw::can {
     void callbackOnRXcompletion(embot::hw::can::CAN_Handle* hcan, uint32_t RxFifo0ITs);
     // void callbackOnRxFifo1(embot::hw::can::CAN_Handle* hcan, uint32_t RxFifo1ITs);
     void callbackOnErrorStatus(embot::hw::can::CAN_Handle* hcan, uint32_t ErrorStatusITs); 
+    void callbackOnError(embot::hw::can::CAN_Handle* hcan); 
 #endif     
 
         
@@ -189,9 +208,10 @@ namespace embot::hw::can {
     static std::uint8_t s_hw_txpending(embot::hw::can::CAN_Handle *hcan);   // frames not transmitted yet
     static bool s_hw_txhasroom(embot::hw::can::CAN_Handle *hcan);
     static bool s_hw_tx(embot::hw::can::CAN_Handle *hcan, const Frame &frame);       
+    static bool s_hw_tx(embot::hw::can::CAN_Handle *hcan, fd::Frame f); // by value: some versions of the HAL want non const data
     static bool s_hw_rxavailable(embot::hw::can::CAN_Handle *hcan);
-    enum class RXresult : std::uint8_t { ok = 0, discard = 1, error = 2 };  // discard: frame removed but not to be used. error: not removed
-    static RXresult s_hw_rx(embot::hw::can::CAN_Handle *hcan, Frame &frame);    
+    static bool s_hw_rx(embot::hw::can::CAN_Handle *hcan, fd::Frame &frame);    // false: the frame is still in the hw fifo
+    static void s_hw_collecterrors(CANdata &data);                              // use it only inside a CriticalSection
   
 } // namespace embot::hw::can {
 
@@ -211,6 +231,11 @@ result_t can::init(embot::hw::CAN p, const Config &config)
         return resOK;
     }    
     
+    if((true == config.fdconfig.enabled) && (false == fd::supported(p, config.fdconfig.datarate)))
+    {
+        return resNOK;
+    }
+    
     // init peripheral
     embot::hw::can::getBSP().init(p);
     
@@ -218,11 +243,27 @@ result_t can::init(embot::hw::CAN p, const Config &config)
     
     _candata_array[index].config = config;
     _candata_array[index].handle = embot::hw::can::getBSP().getPROP(p)->handle;
+#if defined(HAL_FDCAN_MODULE_ENABLED)
+    _candata_array[index].fdenabled = config.fdconfig.enabled;
+#endif    
     
     // do whatever else is required .... for instance... init the buffers.
     
-    _candata_array[index].txQ.init(config.txcapacity);
-    _candata_array[index].rxQ.init(config.rxcapacity);
+    if(true == _candata_array[index].fdenabled)
+    {
+        // it must be done before the filters because it calls the init of the peripheral again
+        if(false == s_fd_configure(_candata_array[index].handle, *embot::hw::can::getBSP().getPROP(p)->fdprop, config.fdconfig.datarate))
+        {
+            return resNOK;
+        }
+        _candata_array[index].txfdQ.init(config.txcapacity);
+        _candata_array[index].rxfdQ.init(config.rxcapacity);
+    }
+    else
+    {
+        _candata_array[index].txQ.init(config.txcapacity);
+        _candata_array[index].rxQ.init(config.rxcapacity);
+    }
               
     // init the filters
     s_filters_init(_candata_array[index].handle);
@@ -278,6 +319,70 @@ result_t can::disable(embot::hw::CAN p)
 }    
 
 
+bool can::fd::supported(embot::hw::CAN p)
+{
+#if defined(HAL_FDCAN_MODULE_ENABLED)
+    return can::supported(p) && (nullptr != embot::hw::can::getBSP().getPROP(p)) && (nullptr != embot::hw::can::getBSP().getPROP(p)->fdprop);
+#else
+    return false;
+#endif
+}
+
+
+bool can::fd::supported(embot::hw::CAN p, DataRate r)
+{
+    return (true == can::fd::supported(p)) && (embot::core::tointegral(r) < numberofDataRates) && 
+           (true == embot::hw::can::getBSP().getPROP(p)->fdprop->timing(r).isused());
+}
+
+
+namespace embot::hw::can {
+    
+    // the same code for the queues of Frame and of fd::Frame    
+    template<typename Q, typename F>
+    static result_t s_put(CANdata &data, Q &queue, const F &frame)
+    {
+        CriticalSection cs {};
+        
+        if(true == queue.full())
+        {
+            if(Overflow::refuse == data.config.txoverflow)
+            {
+                data.statistics.txrefused++;
+                return resNOK;
+            }
+            queue.pop();
+            data.statistics.txdropped++;
+        }    
+        
+        queue.push(frame);
+        data.statistics.txmaxfill = std::max(data.statistics.txmaxfill, queue.size());
+        
+        return resOK; 
+    }
+    
+    template<typename Q, typename F>
+    static result_t s_get(Q &queue, F &frame, std::uint8_t &remaining)
+    {
+        CriticalSection cs {};
+        
+        if(true == queue.empty())
+        {
+            remaining = 0;
+            frame = F {};
+            return resNOK;
+        }
+        
+        frame = queue.front();        
+        queue.pop();
+        remaining = queue.size();  
+        
+        return resOK;         
+    }
+    
+} // namespace embot::hw::can {
+
+
 result_t can::put(embot::hw::CAN p, const Frame &frame)
 {
     if(false == initialised(p))
@@ -287,23 +392,27 @@ result_t can::put(embot::hw::CAN p, const Frame &frame)
     
     CANdata &data = _candata_array[embot::core::tointegral(p)];
     
-    CriticalSection cs {};
-    
-    if(true == data.txQ.full())
+    return (true == data.fdenabled) ? s_put(data, data.txfdQ, fd::Frame {frame}) : s_put(data, data.txQ, frame);
+}
+
+
+result_t can::put(embot::hw::CAN p, const fd::Frame &frame)
+{
+    if(false == initialised(p))
     {
-        if(Overflow::refuse == data.config.txoverflow)
-        {
-            data.statistics.txrefused++;
-            return resNOK;
-        }
-        data.txQ.pop();
-        data.statistics.txdropped++;
-    }    
-    data.txQ.push(frame);
-    data.statistics.txmaxfill = std::max(data.statistics.txmaxfill, data.txQ.size());
+        return resNOK;
+    }  
     
-    return resOK;                 
-}   
+    CANdata &data = _candata_array[embot::core::tointegral(p)];
+    
+    if(true == data.fdenabled)
+    {
+        return s_put(data, data.txfdQ, frame);
+    }
+    
+    Frame classic {};
+    return (true == frame.to(classic)) ? s_put(data, data.txQ, classic) : resNOK;
+}
 
 
 std::uint8_t can::outputqueuesize(embot::hw::CAN p)
@@ -314,7 +423,7 @@ std::uint8_t can::outputqueuesize(embot::hw::CAN p)
     } 
     
     CriticalSection cs {};
-    return _candata_array[embot::core::tointegral(p)].txQ.size();   
+    return _candata_array[embot::core::tointegral(p)].txsize();   
 }
 
 
@@ -326,7 +435,7 @@ std::uint8_t can::inputqueuesize(embot::hw::CAN p)
     } 
     
     CriticalSection cs {};
-    return _candata_array[embot::core::tointegral(p)].rxQ.size();            
+    return _candata_array[embot::core::tointegral(p)].rxsize();            
 }
 
 
@@ -352,19 +461,35 @@ result_t can::get(embot::hw::CAN p, Frame &frame, std::uint8_t &remaining)
     
     CANdata &data = _candata_array[embot::core::tointegral(p)];
     
-    CriticalSection cs {};
-    
-    if(true == data.rxQ.empty())
-    {
+    if(true == data.fdenabled)
+    {   // a CAN FD frame cannot stay in a Frame. remaining is 0, so that who loops until it is 0 does not loop forever
         remaining = 0;
         frame = Frame {};
         return resNOK;
     }
     
-    frame = data.rxQ.front();        
-    data.rxQ.pop();
-    remaining = data.rxQ.size();  
-    return resOK;         
+    return s_get(data.rxQ, frame, remaining);
+}
+
+
+result_t can::get(embot::hw::CAN p, fd::Frame &frame, std::uint8_t &remaining)
+{
+    if(false == initialised(p))
+    {
+        return resNOK;
+    } 
+    
+    CANdata &data = _candata_array[embot::core::tointegral(p)];
+    
+    if(true == data.fdenabled)
+    {
+        return s_get(data.rxfdQ, frame, remaining);
+    }
+    
+    Frame classic {};
+    const result_t r = s_get(data.rxQ, classic, remaining);
+    frame = fd::Frame {classic};
+    return r;
 }
 
 
@@ -375,8 +500,11 @@ result_t can::getstatistics(embot::hw::CAN p, Statistics &statistics)
         return resNOK;
     } 
     
+    CANdata &data = _candata_array[embot::core::tointegral(p)];
+    
     CriticalSection cs {};
-    statistics = _candata_array[embot::core::tointegral(p)].statistics;
+    s_hw_collecterrors(data);
+    statistics = data.statistics;
     return resOK;
 }
 
@@ -388,8 +516,11 @@ result_t can::clearstatistics(embot::hw::CAN p)
         return resNOK;
     } 
     
+    CANdata &data = _candata_array[embot::core::tointegral(p)];
+    
     CriticalSection cs {};
-    _candata_array[embot::core::tointegral(p)].statistics = Statistics {};
+    s_hw_collecterrors(data);   // so that also the peripheral restarts from zero
+    data.statistics = Statistics {};
     return resOK;
 }
 
@@ -449,28 +580,36 @@ void can::unlock(embot::hw::CAN p, embot::hw::can::Direction dir, bool lockstatu
 // it moves the oldest frame from the tx queue to the peripheral. false if there is nothing else to move.
 // the extraction from the queue and the insertion in the hw fifo are done in the same critical section. so, the order of
 // transmission is the one of put() even if the function is called at the same time by some threads and by the ISR
-static bool can::s_tx_moveoneframe(embot::hw::CAN p)
+template<typename Q>
+static bool s_tx_moveoneframe_from(can::CANdata &data, Q &queue)
 {
-    CANdata &data = _candata_array[embot::core::tointegral(p)];
+    can::CriticalSection cs {};
     
-    CriticalSection cs {};
-    
-    if((true == data.txQ.empty()) || (false == s_hw_txhasroom(data.handle)))
+    if((true == queue.empty()) || (false == can::s_hw_txhasroom(data.handle)))
     {
         return false;
     }
     
-    if(false == s_hw_tx(data.handle, data.txQ.front()))
+    if(false == can::s_hw_tx(data.handle, queue.front()))
     {   // the frame stays in the queue: the next call tries again
         data.statistics.txfailed++;
         return false;
     }
     
-    data.txQ.pop();
+    queue.pop();
     data.inflight++;
     data.notifyempty = true;
+    
     return true;
 }
+
+
+static bool can::s_tx_moveoneframe(embot::hw::CAN p)
+{
+    CANdata &data = _candata_array[embot::core::tointegral(p)];
+    return (true == data.fdenabled) ? s_tx_moveoneframe_from(data, data.txfdQ) : s_tx_moveoneframe_from(data, data.txQ);
+}
+
 
 static void can::s_tx_notifyframesgone(embot::hw::CAN p)
 {
@@ -514,7 +653,7 @@ static void can::s_tx_process(embot::hw::CAN p)
         else
         {
             tx_IRQdisable(p);
-            alldone = data.txQ.empty() && data.notifyempty;
+            alldone = (0 == data.txsize()) && data.notifyempty;
             if(true == alldone)
             {
                 data.notifyempty = false;
@@ -528,6 +667,21 @@ static void can::s_tx_process(embot::hw::CAN p)
     }
 }
 
+template<typename Q, typename F>
+static void s_rx_store(can::CANdata &data, Q &queue, const F &frame)
+{
+    can::CriticalSection cs {};
+    
+    if(true == queue.full())
+    {   // we remove the oldest frame
+        queue.pop();
+        data.statistics.rxdropped++;
+    }
+    queue.push(frame);
+    data.statistics.rxmaxfill = std::max(data.statistics.rxmaxfill, queue.size());
+}
+
+
 // called only by the CAN IRQ handler.
 // one interrupt may be for more than one frame, so we read until the hw fifo is empty
 static void can::s_rx_drain(embot::hw::CAN p)
@@ -536,27 +690,25 @@ static void can::s_rx_drain(embot::hw::CAN p)
     
     while(true == s_hw_rxavailable(data.handle))
     {
-        Frame frame {};
-        const RXresult r = s_hw_rx(data.handle, frame);
-        if(RXresult::error == r)
+        fd::Frame frame {};
+        if(false == s_hw_rx(data.handle, frame))
         {   // the frame is still there: we must not loop forever inside the ISR
             return;
         }
-        if(RXresult::discard == r)
-        {
-            data.statistics.rxdiscarded++;
-            continue;
-        }
         
+        if(true == data.fdenabled)
         {
-            CriticalSection cs {};
-            if(true == data.rxQ.full())
-            {   // we remove the oldest frame
-                data.rxQ.pop();
-                data.statistics.rxdropped++;
+            s_rx_store(data, data.rxfdQ, frame);
+        }
+        else
+        {
+            Frame classic {};
+            if(false == frame.to(classic))
+            {   // it can happen only if the bsp opens the peripheral in FD mode, as on the amcbldc
+                data.statistics.rxdiscarded++;
+                continue;
             }
-            data.rxQ.push(frame);
-            data.statistics.rxmaxfill = std::max(data.statistics.rxmaxfill, data.rxQ.size());
+            s_rx_store(data, data.rxQ, classic);
         }
         
         data.config.onrxframe.execute();
@@ -628,6 +780,25 @@ void can::callbackOnErrorStatus(embot::hw::can::CAN_Handle* hcan, uint32_t Error
         // the frames which are in the hw tx fifo are kept.
         CLEAR_BIT(hcan->Instance->CCCR, FDCAN_CCCR_INIT);
     }
+}
+
+void can::callbackOnError(embot::hw::can::CAN_Handle* hcan)
+{
+    // this function is called inside IRQ handler of stm32hal, at every interrupt if ErrorCode is not zero
+    embot::hw::CAN p = toCAN(hcan); 
+    
+    if((embot::hw::CAN::none == p) || (false == initialised(p)) || (0 == (hcan->ErrorCode & HAL_FDCAN_ERROR_LOG_OVERFLOW)))
+    {
+        return;
+    }
+    
+    hcan->ErrorCode &= ~HAL_FDCAN_ERROR_LOG_OVERFLOW;
+    
+    // the counter of the peripheral stops at 255 and the interrupt comes w/ the next error
+    CANdata &data = _candata_array[embot::core::tointegral(p)];
+    CriticalSection cs {};
+    s_hw_collecterrors(data);
+    data.statistics.buserrors++;
 }
 #endif
 
@@ -964,11 +1135,70 @@ static bool can::s_registercallbacks(embot::hw::can::CAN_Handle *hcan)
     HAL_FDCAN_RegisterCallback(hcan, HAL_FDCAN_TX_FIFO_EMPTY_CB_ID, can::callbackOnTXcompletion);
     HAL_FDCAN_RegisterRxFifo0Callback(hcan, can::callbackOnRXcompletion);
     HAL_FDCAN_RegisterErrorStatusCallback(hcan, can::callbackOnErrorStatus);
+    HAL_FDCAN_RegisterCallback(hcan, HAL_FDCAN_ERROR_CALLBACK_CB_ID, can::callbackOnError);
     
 #endif 
     
     return true;
 }    
+
+
+static void can::s_hw_collecterrors(CANdata &data)
+{
+#if defined(HAL_FDCAN_MODULE_ENABLED)
+    // the peripheral counts the errors up to 255 and it clears the counter at every read of ECR
+    data.statistics.buserrors += (data.handle->Instance->ECR & FDCAN_ECR_CEL) >> FDCAN_ECR_CEL_Pos;
+    
+    if(0 != (data.handle->Instance->IR & FDCAN_IR_PED))
+    {
+        __HAL_FDCAN_CLEAR_FLAG(data.handle, FDCAN_FLAG_DATA_PROTOCOL_ERROR);
+        data.statistics.dataphaseerror = true;
+    }
+#endif
+}
+
+
+static bool can::s_fd_configure(embot::hw::can::CAN_Handle *hcan, const bsp::fd::PROP &prop, fd::DataRate rate)
+{
+#if defined(HAL_FDCAN_MODULE_ENABLED)
+    // the bsp has already called HAL_FDCAN_Init(). we call it again w/ what is required by CAN FD: clocks, pins and IRQs dont change
+    const bsp::fd::Timing &a = prop.arbitration;
+    const bsp::fd::Timing &d = prop.timing(rate);
+    
+    hcan->Init.FrameFormat = FDCAN_FRAME_FD_BRS;    // it manages all the formats, also the classic one
+    hcan->Init.NominalPrescaler = a.prescaler;
+    hcan->Init.NominalSyncJumpWidth = a.sjw;
+    hcan->Init.NominalTimeSeg1 = a.seg1;
+    hcan->Init.NominalTimeSeg2 = a.seg2;
+    hcan->Init.DataPrescaler = d.prescaler;
+    hcan->Init.DataSyncJumpWidth = d.sjw;
+    hcan->Init.DataTimeSeg1 = d.seg1;
+    hcan->Init.DataTimeSeg2 = d.seg2;
+#if defined(STM32HAL_STM32H7)
+    // on the STM32G4 the elements of the message RAM always have 64 bytes
+    hcan->Init.RxFifo0ElmtSize = FDCAN_DATA_BYTES_64;
+    hcan->Init.TxElmtSize = FDCAN_DATA_BYTES_64;
+#endif
+    if(HAL_OK != HAL_FDCAN_Init(hcan))
+    {
+        return false;
+    }
+    
+    // at high rates the transmitter receives its own bit after its sample point, because of the delay of the transceiver. so, it
+    // must use a second sample point: the measured delay + this offset. the peripheral can do it only w/ prescaler 1 or 2
+    if(d.prescaler <= 2)
+    {
+        const std::uint32_t offset = d.prescaler * (1u + d.seg1);
+        if((HAL_OK != HAL_FDCAN_ConfigTxDelayCompensation(hcan, offset, 0)) || (HAL_OK != HAL_FDCAN_EnableTxDelayCompensation(hcan)))
+        {
+            return false;
+        }
+    }
+    return true;
+#else
+    return false;
+#endif
+}
 
 
 static bool can::s_startdriver(embot::hw::can::CAN_Handle *hcan)
@@ -984,7 +1214,7 @@ static bool can::s_startdriver(embot::hw::can::CAN_Handle *hcan)
 #elif defined(HAL_FDCAN_MODULE_ENABLED)   
 
     // always enabled, also if can::disable() is called: else the peripheral would stay in bus-off forever
-    if(HAL_OK != HAL_FDCAN_ActivateNotification(hcan, FDCAN_IT_BUS_OFF, 0))
+    if(HAL_OK != HAL_FDCAN_ActivateNotification(hcan, FDCAN_IT_BUS_OFF | FDCAN_IT_ERROR_LOGGING_OVERFLOW, 0))
     {
         return false;
     }
@@ -1016,11 +1246,16 @@ static bool can::s_startdriver(embot::hw::can::CAN_Handle *hcan)
 
 namespace stm32utils {
     
+// the size of the payload for each DLC, when the frame is CAN FD
+constexpr uint8_t sizes[16] {0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64};
+
+// framesize must be one of sizes[]
 uint32_t todatalength(uint8_t framesize)
 {
-    uint32_t r {framesize};     
+    uint32_t r {0};
+    while((r < 15) && (sizes[r] < framesize)) { r++; }
 #if defined(STM32HAL_HAS_API_with_shifted_datalenght)
-    r = static_cast<uint32_t>(framesize) << 16; // uses FDCAN_DLC_BYTES_0, FDCAN_DLC_BYTES_1, etc. where FDCAN_DLC_BYTES_x is x << 16
+    r = r << 16; // uses FDCAN_DLC_BYTES_0, FDCAN_DLC_BYTES_1, etc. where FDCAN_DLC_BYTES_x is x << 16
 #endif    
     return r;
 }
@@ -1031,7 +1266,7 @@ uint8_t toframesize(uint32_t datalength)
 #if defined(STM32HAL_HAS_API_with_shifted_datalenght)
     r = datalength >> 16;
 #endif    
-    return static_cast<uint8_t>(r);
+    return sizes[r & 0x0f];
 }
 
 } // namespace stm32utils {
@@ -1068,10 +1303,10 @@ static bool can::s_hw_txhasroom(embot::hw::can::CAN_Handle *hcan)
 
 static bool can::s_hw_tx(embot::hw::can::CAN_Handle *hcan, const Frame &frame)
 {
+#if defined(HAL_CAN_MODULE_ENABLED)         
     // some versions of the HAL want a non const pointer
     Frame f {frame};
     
-#if defined(HAL_CAN_MODULE_ENABLED)         
     CAN_TxHeaderTypeDef headertx = {0}; // KEEP IT IN STACK
     headertx.ExtId = f.isextended() ? (f.id & 0x1FFFFFFF) : 0;
     headertx.IDE = f.isextended() ? CAN_ID_EXT : CAN_ID_STD;
@@ -1083,18 +1318,27 @@ static bool can::s_hw_tx(embot::hw::can::CAN_Handle *hcan, const Frame &frame)
 
 #elif defined(HAL_FDCAN_MODULE_ENABLED)  
     
+    return s_hw_tx(hcan, fd::Frame {frame});
+#endif         
+}
+
+static bool can::s_hw_tx(embot::hw::can::CAN_Handle *hcan, fd::Frame f)
+{
+#if defined(HAL_FDCAN_MODULE_ENABLED)  
     FDCAN_TxHeaderTypeDef headertx = {0}; // KEEP IT IN STACK
-    headertx.Identifier = f.isextended() ? (f.id & 0x1FFFFFFF) : (f.id & 0x7FF);
-    headertx.IdType = f.isextended() ? FDCAN_EXTENDED_ID : FDCAN_STANDARD_ID;
+    headertx.Identifier = f.extended ? (f.id & 0x1FFFFFFF) : (f.id & 0x7FF);
+    headertx.IdType = f.extended ? FDCAN_EXTENDED_ID : FDCAN_STANDARD_ID;
     headertx.TxFrameType = FDCAN_DATA_FRAME;
-    headertx.DataLength = stm32utils::todatalength(std::min(f.size, static_cast<std::uint8_t>(8)));
+    headertx.DataLength = stm32utils::todatalength(fd::Frame::tovalidsize(f.size, f.format));
     headertx.ErrorStateIndicator = FDCAN_ESI_ACTIVE; // or FDCAN_ESI_PASSIVE ???
-    headertx.BitRateSwitch = FDCAN_BRS_OFF;
-    headertx.FDFormat = FDCAN_CLASSIC_CAN;
+    headertx.BitRateSwitch = (fd::Format::fdbrs == f.format) ? FDCAN_BRS_ON : FDCAN_BRS_OFF;
+    headertx.FDFormat = (fd::Format::classic == f.format) ? FDCAN_CLASSIC_CAN : FDCAN_FD_CAN;
     headertx.TxEventFifoControl = FDCAN_NO_TX_EVENTS; // or FDCAN_STORE_TX_EVENTS ??
     headertx.MessageMarker = 0; //  Specifies the message marker to be copied into Tx Event FIFO ... between 0 and 0xFF   
     return HAL_OK == HAL_FDCAN_AddMessageToTxFifoQ(hcan, &headertx, f.data);
-#endif         
+#else
+    return false;
+#endif
 }
 
 static bool can::s_hw_rxavailable(embot::hw::can::CAN_Handle *hcan)
@@ -1106,40 +1350,38 @@ static bool can::s_hw_rxavailable(embot::hw::can::CAN_Handle *hcan)
 #endif    
 }
 
-static can::RXresult can::s_hw_rx(embot::hw::can::CAN_Handle *hcan, Frame &frame)
+static bool can::s_hw_rx(embot::hw::can::CAN_Handle *hcan, fd::Frame &frame)
 {
     // the HAL of the FDCAN copies the number of bytes told by the DLC: up to 64. and that happens also w/ classic frames,
-    // because a DLC in [9, 15] is legal and means 8 bytes. so, we cannot use frame.data directly.
-    std::uint8_t data[64] {0};
-    std::uint8_t dlc {0};
+    // because a DLC in [9, 15] is legal and means 8 bytes. fd::Frame::data always has room for them.
+    std::uint8_t size {0};
     
 #if defined(HAL_CAN_MODULE_ENABLED)      
     CAN_RxHeaderTypeDef headerRX = {0}; // KEEP IT IN STACK        
-    if(HAL_OK != HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &headerRX, data))
+    if(HAL_OK != HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &headerRX, frame.data))
     {
-        return RXresult::error;
+        return false;
     }
-    frame.setextended(CAN_ID_EXT == headerRX.IDE);
-    frame.id = frame.isextended() ? headerRX.ExtId : headerRX.StdId;
-    dlc = static_cast<std::uint8_t>(headerRX.DLC);   
+    frame.format = fd::Format::classic;
+    frame.extended = (CAN_ID_EXT == headerRX.IDE);
+    frame.id = frame.extended ? headerRX.ExtId : headerRX.StdId;
+    size = static_cast<std::uint8_t>(headerRX.DLC);   
 #elif defined(HAL_FDCAN_MODULE_ENABLED)  
     FDCAN_RxHeaderTypeDef headerRX = {0}; // KEEP IT IN STACK   
-    if(HAL_OK != HAL_FDCAN_GetRxMessage(hcan, FDCAN_RX_FIFO0, &headerRX, data))
+    if(HAL_OK != HAL_FDCAN_GetRxMessage(hcan, FDCAN_RX_FIFO0, &headerRX, frame.data))
     {
-        return RXresult::error;
+        return false;
     }
-    if(FDCAN_CLASSIC_CAN != headerRX.FDFormat)
-    {   // it can happen only if the bsp opens the peripheral in FD mode, as on the amcbldc
-        return RXresult::discard;
-    }
-    frame.setextended(FDCAN_EXTENDED_ID == headerRX.IdType);
-    frame.id = frame.isextended() ? (headerRX.Identifier & 0x1FFFFFFF) : (headerRX.Identifier & 0x7FF);
-    dlc = stm32utils::toframesize(headerRX.DataLength);   
+    frame.format = (FDCAN_CLASSIC_CAN == headerRX.FDFormat) ? fd::Format::classic : 
+                   ((FDCAN_BRS_ON == headerRX.BitRateSwitch) ? fd::Format::fdbrs : fd::Format::fd);
+    frame.extended = (FDCAN_EXTENDED_ID == headerRX.IdType);
+    frame.id = frame.extended ? (headerRX.Identifier & 0x1FFFFFFF) : (headerRX.Identifier & 0x7FF);
+    size = stm32utils::toframesize(headerRX.DataLength);   
 #endif  
     
-    frame.size = std::min(dlc, static_cast<std::uint8_t>(sizeof(frame.data)));
-    std::memmove(frame.data, data, frame.size);
-    return RXresult::ok;
+    frame.size = fd::Frame::tovalidsize(size, frame.format);
+    std::memset(&frame.data[frame.size], 0, sizeof(frame.data) - frame.size);
+    return true;
 }
 
 

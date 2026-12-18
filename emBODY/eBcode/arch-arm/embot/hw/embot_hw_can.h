@@ -26,7 +26,7 @@
 #include "embot_hw_types.h"
 #include<algorithm>
 
-namespace embot { namespace hw { namespace can {
+namespace embot::hw::can {
     
     struct Frame            
     {
@@ -46,6 +46,84 @@ namespace embot { namespace hw { namespace can {
     };
     static_assert(sizeof(Frame) == 16, "embot::hw::can::Frame must stay 16 bytes");
         
+    // what is specific of CAN FD
+    namespace fd {
+        
+        // how a given frame travels on the bus. the arbitration is always at 1 Mbps
+        enum class Format : std::uint8_t 
+        { 
+            classic = 0,    // up to 8 bytes, data at 1 Mbps
+            fd = 1,         // up to 64 bytes, data at 1 Mbps
+            fdbrs = 2       // up to 64 bytes, data at the rate of Config::datarate (Bit Rate Switch)
+        };
+        
+        // mbps8 is available only if the bsp of the board has its timing
+        enum class DataRate : std::uint8_t { mbps1 = 0, mbps2 = 1, mbps4 = 2, mbps5 = 3, mbps8 = 4 };
+        constexpr std::uint8_t numberofDataRates {5};
+        
+        // it can hold any frame, also a classic one
+        struct Frame
+        {
+            static constexpr std::uint8_t capacity {64};
+            
+            std::uint32_t id {0};               // 11 bits if not extended, 29 bits if extended
+            std::uint8_t size {0};              // [0, 8] or, if not classic, also 12, 16, 20, 24, 32, 48, 64
+            Format format {Format::classic};
+            bool extended {false};
+            std::uint8_t filler {0};
+            std::uint8_t data[capacity] {0};
+            
+            constexpr Frame() = default;
+            // if s is not a valid size, it is increased to the next one and data is padded w/ zeros
+            constexpr Frame(std::uint32_t i, std::uint8_t s, const std::uint8_t *d, Format f, bool ext) 
+                : id(i), size(tovalidsize(s, f)), format(f), extended(ext)
+            {
+                const std::uint8_t n = std::min(s, size);
+                for(std::uint8_t k=0; (nullptr != d) && (k<n); k++) { data[k] = d[k]; }
+            }
+            explicit constexpr Frame(const can::Frame &f) 
+                : Frame(f.id, f.size, f.data, Format::classic, f.isextended()) {}
+            
+            constexpr bool isclassic() const { return Format::classic == format; }
+            
+            // it fills a classic frame. false if this frame is not classic: in such a case f does not change
+            constexpr bool to(can::Frame &f) const
+            {
+                if(false == isclassic()) { return false; }
+                f = can::Frame {};
+                f.id = id;
+                f.size = size;
+                f.setextended(extended);
+                for(std::uint8_t k=0; k<size; k++) { f.data[k] = data[k]; }
+                return true;
+            }
+            
+            static constexpr std::uint8_t tovalidsize(std::uint8_t s, Format f)
+            {
+                constexpr std::uint8_t sizes[] {12, 16, 20, 24, 32, 48, 64};
+                if((s <= 8) || (Format::classic == f)) { return std::min(s, static_cast<std::uint8_t>(8)); }
+                for(const std::uint8_t v : sizes) { if(s <= v) { return v; } }
+                return capacity;
+            }
+        };
+        static_assert(sizeof(Frame) == 72, "embot::hw::can::fd::Frame must stay 72 bytes");
+        
+        struct Config
+        {
+            bool enabled {false};                   // true: the peripheral also manages the CAN FD frames
+            DataRate datarate {DataRate::mbps4};    // the data rate of the frames w/ Format::fdbrs
+            constexpr Config() = default;
+            constexpr Config(bool en, DataRate dr) : enabled(en), datarate(dr) {}
+        };
+        
+        // false if the peripheral is a bxCAN or if the bsp of the board does not allow CAN FD
+        bool supported(embot::hw::CAN p);
+        
+        // as above, for a given data rate. init() returns resNOK if it is false
+        bool supported(embot::hw::CAN p, DataRate r);
+        
+    } // namespace fd {
+        
     // what put() does when the tx queue is full
     enum class Overflow : std::uint8_t 
     { 
@@ -62,12 +140,13 @@ namespace embot { namespace hw { namespace can {
         embot::core::Callback onrxframe {};
         bool acceptextended {false};    // true: the driver also receives frames w/ extended id (29 bits). on FDCAN the bsp must have Init.ExtFiltersNbr >= 1
         Overflow txoverflow {Overflow::dropoldest};
+        fd::Config fdconfig {};         // by default CAN FD is not enabled. if enabled but not supported, init() returns resNOK
         constexpr Config() = default;
         constexpr Config(uint8_t txc, uint8_t rxc, const embot::core::Callback &otx, 
                          const embot::core::Callback &etx, const embot::core::Callback &orx, bool ext = false,
-                         Overflow ovf = Overflow::dropoldest)
+                         Overflow ovf = Overflow::dropoldest, const fd::Config &fdc = fd::Config {})
                             : txcapacity(txc), rxcapacity(rxc), ontxframe(otx), txqueueempty(etx), onrxframe(orx), acceptextended(ext),
-                              txoverflow(ovf) {}
+                              txoverflow(ovf), fdconfig(fdc) {}
     };
     
     // what happened since init() or since clearstatistics()
@@ -78,8 +157,10 @@ namespace embot { namespace hw { namespace can {
         std::uint32_t txfailed {0};     // attempts refused by the peripheral: the frame stays in the tx queue
         std::uint32_t rxdropped {0};    // frames removed from the rx queue because get() was not called in time
         std::uint32_t rxlost {0};       // events of rx hw fifo overrun: at least one frame lost at each event. FDCAN only
-        std::uint32_t rxdiscarded {0};  // received frames w/ CAN FD format, not managed yet. FDCAN only
+        std::uint32_t rxdiscarded {0};  // CAN FD frames received when fdconfig.enabled is false. FDCAN only
         std::uint32_t busoff {0};       // events of bus-off. FDCAN only: the bxCAN recovers in hw if Init.AutoBusOff is ENABLE
+        std::uint32_t buserrors {0};    // protocol errors seen on the bus (bit, stuff, CRC, form, ack): the hw sends the frame again. FDCAN only
+        bool dataphaseerror {false};    // true if at least one of them is in the data phase of a frame w/ bit rate switch. FDCAN only
         std::uint8_t txmaxfill {0};     // max number of frames seen in the tx queue
         std::uint8_t rxmaxfill {0};     // max number of frames seen in the rx queue
         constexpr Statistics() = default;
@@ -93,7 +174,11 @@ namespace embot { namespace hw { namespace can {
     
     result_t disable(embot::hw::CAN p);
     
+    // the frame is always sent in classic format, also if CAN FD is enabled
     result_t put(embot::hw::CAN p, const Frame &frame);
+    
+    // the frame is sent in its own format. if CAN FD is not enabled only Format::classic is accepted, else it returns resNOK
+    result_t put(embot::hw::CAN p, const fd::Frame &frame);
     
     std::uint8_t outputqueuesize(embot::hw::CAN p);
     
@@ -101,7 +186,11 @@ namespace embot { namespace hw { namespace can {
     
     std::uint8_t inputqueuesize(embot::hw::CAN p);
     
+    // only if CAN FD is not enabled, else it returns resNOK w/ remaining = 0 and it leaves the frames in the queue
     result_t get(embot::hw::CAN p, Frame &frame, std::uint8_t &remaining);
+    
+    // always: it gets any frame, classic or CAN FD, in the order of reception
+    result_t get(embot::hw::CAN p, fd::Frame &frame, std::uint8_t &remaining);
     
     result_t getstatistics(embot::hw::CAN p, Statistics &statistics);
     result_t clearstatistics(embot::hw::CAN p);
@@ -119,7 +208,7 @@ namespace embot { namespace hw { namespace can {
     bool lock(embot::hw::CAN p, embot::hw::can::Direction dir);
     void unlock(embot::hw::CAN p, embot::hw::can::Direction dir, bool lockstatus);
            
-}}} // namespace embot { namespace hw { namespace can {
+} // namespace embot::hw::can {
 
 
 
