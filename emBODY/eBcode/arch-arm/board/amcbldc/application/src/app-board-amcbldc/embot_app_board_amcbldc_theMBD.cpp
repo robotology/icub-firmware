@@ -41,6 +41,9 @@ using namespace embot::hw::bsp::amcbldc;
 // mdb components
 #include "AMC_BLDC.h"
 
+// it tells if ADC1 is updated by the control tick: MOTORHALCONFIG_ADC1_UPDATED_BY_TICK
+#include "motorhal_config.h"
+
 // --------------------------------------------------------------------------------------------------------------------
 // - defines
 // --------------------------------------------------------------------------------------------------------------------
@@ -425,6 +428,11 @@ bool embot::app::board::amcbldc::theMBD::Impl::tick(const std::vector<embot::app
     
     measureTick->start();
     
+#if defined(MOTORHALCONFIG_ADC1_UPDATED_BY_TICK)
+    // the DMA of ADC1 does not raise interrupts: we update vref, used by the FOC, and the input current in here
+    analog_UpdateADC1();
+#endif
+
     vin = embot::hw::bsp::amcbldc::getVIN();
     
     onEXTFAULTpolling();
