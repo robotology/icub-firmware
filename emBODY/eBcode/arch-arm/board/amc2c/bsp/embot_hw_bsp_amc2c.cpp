@@ -419,10 +419,41 @@ uint64_t embot::hw::sys::uniqueid()
 
 #endif // #if defined(EMBOT_REDEFINE_hw_bsp_DRIVER_uniqueid)
 
+namespace {
+
+    // it configures the pins of the 4-bit trace port: PE2 (TRACECLK), PE3 (TRACED0), PE4 (TRACED1), PD2 (TRACED2), PC12 (TRACED3).
+    // the cm7 does the same in stm32hal_board_init() and it imposes the trace clock: 100 MHz w/ RCC_OscInitStruct.PLL.PLLR = 8.
+    // we configure them also in here so that the trace port works even if the cm7 runs a binary built before that.
+    void traceport_init()
+    {
+        __HAL_RCC_GPIOC_CLK_ENABLE();
+        __HAL_RCC_GPIOD_CLK_ENABLE();
+        __HAL_RCC_GPIOE_CLK_ENABLE();
+
+        GPIO_InitTypeDef gp {};
+        gp.Mode = GPIO_MODE_AF_PP;
+        gp.Pull = GPIO_NOPULL;
+        gp.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+        gp.Alternate = GPIO_AF0_TRACE;
+
+        gp.Pin = GPIO_PIN_2 | GPIO_PIN_3 | GPIO_PIN_4;
+        HAL_GPIO_Init(GPIOE, &gp);
+
+        gp.Pin = GPIO_PIN_2;
+        HAL_GPIO_Init(GPIOD, &gp);
+
+        gp.Pin = GPIO_PIN_12;
+        HAL_GPIO_Init(GPIOC, &gp);
+    }
+
+} // namespace
+
 bool embot::hw::bsp::specialize()
 {
     // very important: it waits for the unlock called by the application of amc core cm7
     waitHWmutex(0);
+    
+    traceport_init();
     
     // all the rest ...
     

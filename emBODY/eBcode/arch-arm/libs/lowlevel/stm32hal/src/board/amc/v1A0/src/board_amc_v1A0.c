@@ -83,6 +83,7 @@ STM32HAL_BSP_STATIC_SCOPE void SystemClock_Config(void);
 
 static void MPU_Config(void);
 void PeriphCommonClock_Config(void);
+static void traceport_init(void);
 
 static void mode1(void);
 static void modeminimal(void);
@@ -182,7 +183,7 @@ STM32HAL_BSP_STATIC_SCOPE void SystemClock_Config(void)
   RCC_OscInitStruct.PLL.PLLN = 64;
   RCC_OscInitStruct.PLL.PLLP = 2;
   RCC_OscInitStruct.PLL.PLLQ = 8;
-  RCC_OscInitStruct.PLL.PLLR = 2;
+  RCC_OscInitStruct.PLL.PLLR = 8;     // pll1_r_ck feeds only the trace clock: 800 MHz / 8 = 100 MHz, the max for the trace port
   RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
   RCC_OscInitStruct.PLL.PLLVCOSEL = RCC_PLL1VCOWIDE;
   RCC_OscInitStruct.PLL.PLLFRACN = 0;
@@ -423,6 +424,31 @@ void MPU_Config(void)
 }
 
 
+// it configures the pins of the 4-bit trace port: PE2 (TRACECLK), PE3 (TRACED0), PE4 (TRACED1), PD2 (TRACED2), PC12 (TRACED3).
+// the board uses them only for the trace. the trace clock is 100 MHz because of PLLR = 8 in SystemClock_Config().
+// the cm4 (amc2c) configures them as well, so that its trace works also when the cm7 runs an older binary
+static void traceport_init(void)
+{
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+    __HAL_RCC_GPIOD_CLK_ENABLE();
+    __HAL_RCC_GPIOE_CLK_ENABLE();
+
+    GPIO_InitTypeDef gp = {0};
+    gp.Mode = GPIO_MODE_AF_PP;
+    gp.Pull = GPIO_NOPULL;
+    gp.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    gp.Alternate = GPIO_AF0_TRACE;
+
+    gp.Pin = TRACECLK_Pin | TRACED0_Pin | TRACED1_Pin;
+    HAL_GPIO_Init(GPIOE, &gp);
+
+    gp.Pin = TRACED2_Pin;
+    HAL_GPIO_Init(GPIOD, &gp);
+
+    gp.Pin = TRACED3_Pin;
+    HAL_GPIO_Init(GPIOC, &gp);
+}
+
 static void modeminimal(void)
 {
     MPU_Config();
@@ -438,6 +464,9 @@ static void modeminimal(void)
     
     // only some peripherals
     MX_GPIO_Init();
+    
+    // the pins of the 4-bit trace port, used by both cores
+    traceport_init();
 
 
     // move into embot::hw::bsp::initialise() ...
