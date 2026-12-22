@@ -78,7 +78,8 @@ namespace embot::net::eth {
         bool initialise(const Config &config);
 
         // blocking: it sends the ARP request for @remoteaddress and waits until it is resolved or until @tout expires.
-        // tout = 0: only one attempt, no wait.
+        // tout = 0: only one attempt, no wait. it returns true only if the address is already known: at startup false is normal.
+        // it is the calling thread which waits: the commands of the other threads are not delayed.
         bool resolve(const embot::net::eth::IPaddress &remoteaddress, embot::core::relTime tout);
 
     private:

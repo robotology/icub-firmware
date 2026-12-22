@@ -160,8 +160,10 @@ namespace embot::net::eth {
         // blocking: the call returns when ::theIPservice has detached the socket, or false after @tout.
         // on a timeout the request is cancelled and the socket stays open.
         bool close(embot::core::relTime tout = defaulttimeout);
-        // blocking: it asks ::theIPservice to resolve the MAC address of the remote host (ARP)
-        bool connect(const embot::net::eth::IPaddress &remoteaddress, embot::core::relTime tout = defaulttimeout);
+        // it asks ::theIPservice to resolve the MAC address of the remote host (ARP), and returns true if it is resolved.
+        // it waits for that at most @tout. the default is tout = 0: it sends one ARP request and does not wait, so a thread can
+        // call it at its startup also if the cable is not connected or the host is off. see theIPservice::resolve()
+        bool connect(const embot::net::eth::IPaddress &remoteaddress, embot::core::relTime tout = 0);
         
         // it copies the packet into the output pipe and alerts ::theIPservice, which sends it as soon as possible.
         // returns false if the socket is not open, if the packet has not a valid destination address, 
