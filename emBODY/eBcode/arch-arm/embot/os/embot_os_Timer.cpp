@@ -118,7 +118,7 @@ struct embot::os::Timer::Impl
         bool ret = false;
                     
         // start it only if it is not counting. if we have forcerestart we re-start it anyway
-        // both osal and cmsisos2 allow to restart a running timer
+        // every RTOS allows to restart a running timer
         if((true == forcerestart) || (Timer::Status::counting != status()))
         {
             tconfig = config;
@@ -147,15 +147,15 @@ struct embot::os::Timer::Impl
         return start(tconfig, forcerestart);
     }
 
-    // keep it simple. it is executed by the internals of the RTOS: inside SysTick_Handler() for osal or inside small thread for cmsisos2
-#if defined(EMBOT_USE_rtos_cmsisos2) || defined(EMBOT_USE_rtos_cmsisrtx) || defined(EMBOT_USE_rtos_freertos)
+    // keep it simple. it is executed by the internals of the RTOS: inside SysTick_Handler() for osal or inside the timer thread for the others
+#if defined(EMBOT_USE_rtos_cmsisrtx) || defined(EMBOT_USE_rtos_freertos)
     static void OnRTOStimerExpiry(void *par) 
 #else
     static void OnRTOStimerExpiry(embot::os::rtos::timer_t *rtostmr, void *par)
 #endif        
     {
         // this funtion is called at the expiry of the rtos timer.
-        // if we use osal, it is called inside the systick handler. if we use cmsisos2, cmsisrtx or freertos it is called inside its timer thread.
+        // if we use osal, it is called inside the systick handler. if we use cmsisrtx or freertos it is called inside its timer thread.
         // so, .. keep it as lean as possible
         
         // note: in here we just prepare whatever we need so that theTimerManager can correctly call Timer::execute()
