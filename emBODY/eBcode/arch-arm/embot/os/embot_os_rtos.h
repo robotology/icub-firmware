@@ -15,10 +15,16 @@
 #include <atomic>
 #include <type_traits>
 
-// so far the default is for OSAL. the choices are: EMBOT_USE_rtos_osal, EMBOT_USE_rtos_cmsisos2 (patched RTX 5.5.3),
+// so far the default is for OSAL. the choices are: 
+// EMBOT_USE_rtos_osal (in embot_os_rtos.cpp),
 // EMBOT_USE_rtos_cmsisrtx (original latest RTX built by libs/highlevel/abslayer/cmsisrtx, in embot_os_rtos_cmsisrtx.cpp)
-// and EMBOT_USE_rtos_freertos (original FreeRTOS built by libs/highlevel/abslayer/freertos, in embot_os_rtos_freertos.cpp)
-#if !defined(EMBOT_USE_rtos_cmsisos2) & !defined(EMBOT_USE_rtos_osal) & !defined(EMBOT_USE_rtos_cmsisrtx) & !defined(EMBOT_USE_rtos_freertos)
+// EMBOT_USE_rtos_freertos (original FreeRTOS built by libs/highlevel/abslayer/freertos, in embot_os_rtos_freertos.cpp)
+
+#if defined(EMBOT_USE_rtos_cmsisos2)
+    #error EMBOT_USE_rtos_cmsisos2 was removed: use EMBOT_USE_rtos_cmsisrtx
+#endif
+
+#if !defined(EMBOT_USE_rtos_osal) & !defined(EMBOT_USE_rtos_cmsisrtx) & !defined(EMBOT_USE_rtos_freertos)
     #define EMBOT_USE_rtos_osal
 #endif    
 
@@ -185,7 +191,7 @@ namespace embot { namespace os { namespace rtos {
     enum class timerMode { oneshot = 0, forever = 1 };
     #if defined(EMBOT_USE_rtos_osal)
     using fpOnTimerExpiry = void (*) (timer_t* tmr, void* param);  
-    #elif defined(EMBOT_USE_rtos_cmsisos2) || defined(EMBOT_USE_rtos_cmsisrtx) || defined(EMBOT_USE_rtos_freertos)
+    #elif defined(EMBOT_USE_rtos_cmsisrtx) || defined(EMBOT_USE_rtos_freertos)
     using fpOnTimerExpiry = embot::core::fpCaller;
     #endif    
     

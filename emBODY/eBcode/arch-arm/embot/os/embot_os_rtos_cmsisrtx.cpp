@@ -8,7 +8,7 @@
 // --------------------------------------------------------------------------------------------------------------------
 // embot::os::rtos on top of the original, unmodified CMSIS-RTX (RTX5) built by the cmsisrtx project (armclang).
 //
-// - it is compiled only if EMBOT_USE_rtos_cmsisrtx is defined. embot_os_rtos.cpp (osal and cmsisos2) is not used then.
+// - it is compiled only if EMBOT_USE_rtos_cmsisrtx is defined. embot_os_rtos.cpp (osal) is not used then.
 // - it uses only the public API of cmsisrtx: the single header cmsisrtx.h (CMSIS-RTOS2 API, OS Tick API and the sizes
 //   of the control blocks). It does not see any internal structure of RTX.
 // - the RTOS objects are created at run time with new: the memory of the control blocks, of the stacks and of the
@@ -1292,7 +1292,7 @@ namespace embot { namespace os { namespace rtos {
                 mem->id = nullptr;
             }
             else if(1 == osTimerIsRunning(mem->id))
-            {   // both osal and cmsisos2 allow to restart a running timer
+            {   // osal also allows to restart a running timer
                 osTimerStop(mem->id);
             }
         }
@@ -1498,7 +1498,7 @@ uint32_t osRtxErrorNotify(uint32_t code, void *object_id)
 
 // --------------------------------------------------------------------------------------------------------------------
 // - heap operators
-//   new returns zeroed memory, as it did with osal and cmsisos2. they use the heap of the arm c library, which RTX
+//   new returns zeroed memory, as it does with osal. they use the heap of the arm c library, which RTX
 //   protects with mutexes (see rtx_lib.c in cmsisrtx/cfg).
 // --------------------------------------------------------------------------------------------------------------------
 

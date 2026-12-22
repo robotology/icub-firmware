@@ -1564,7 +1564,7 @@ void freertos_assert_failed(const char *file, uint32_t line)
 
 // --------------------------------------------------------------------------------------------------------------------
 // - heap operators
-//   new returns zeroed memory, as it did with osal, cmsisos2 and cmsisrtx. they use the heap of the arm c library, which
+//   new returns zeroed memory, as it does with osal and cmsisrtx. they use the heap of the arm c library, which
 //   the freertos lib protects with the suspension of the scheduler (see _mutex_acquire() in cfg/freertos_lib.c).
 // --------------------------------------------------------------------------------------------------------------------
 
