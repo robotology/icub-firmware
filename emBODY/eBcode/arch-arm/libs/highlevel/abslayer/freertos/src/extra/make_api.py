@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 iCub Tech - Istituto Italiano di Tecnologia
+# Copyright (C) 2026 MESH - Istituto Italiano di Tecnologia
 # Author:  Marco Accame
 #
 # It fills the folder api/ of the freertos lib with what an application needs to use the lib:
