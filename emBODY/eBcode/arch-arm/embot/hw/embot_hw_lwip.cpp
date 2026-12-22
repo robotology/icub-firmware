@@ -41,8 +41,6 @@ it must include the lwip/ header ....
 #include "lwip/udp.h"
 #include "lwip/pbuf.h"
 
-//#include "ethram.h"
-
 #include "stm32hal.h"
 
 #include "embot_hw_eth.h"
@@ -71,11 +69,6 @@ static_assert(std::string_view(LWIP_VERSION_STRING) == std::string_view("2.2.1")
 
 constexpr size_t ETH_RX_BUFFER_SIZE {1524};                 // so that can accomodate .
 constexpr size_t ETH_RX_BUFFER_CNT {2*ETH_RX_DESC_CNT};     // the rx descr cnt is typically 4 but can be increased in stm32hal
-
-//#define ETH_RX_BUFFER_SIZE            1000U
-//#define ETH_RX_BUFFER_CNT               (2*ETH_RX_DESC_CNT)
-//#define ETH_RX_BUFFER_CNT             8U
-//#define ETH_TX_BUFFER_MAX             ((ETH_TX_DESC_CNT) * 2U)
 
 /* Private macro -------------------------------------------------------------*/
 /* Private variables ---------------------------------------------------------*/
@@ -107,7 +100,7 @@ typedef struct
   struct pbuf_custom pbuf_custom;
   uint8_t buff[(ETH_RX_BUFFER_SIZE + 31) & ~31] __ALIGNED(32);
 } RxBuff_t;
-// con 1000 ho sizeof() = 1056, con 1524 (max 1518 sul filo, max 1500 di IP) ho sizeof() = 1536   
+// ETH_RX_BUFFER_SIZE = 1524 accommodates the biggest frame (1518 on the wire): buff is 1536 bytes and sizeof(RxBuff_t) is 1568
     
 
 #if defined ( __ICCARM__ ) /*!< IAR Compiler */
@@ -211,7 +204,33 @@ namespace embot::hw::lwip::stm32 {
     
     ETH_HandleTypeDef * pEthHandle() { return embot::hw::eth::bsp::getBSP().getPROP(embot::hw::EtH::one)->handle; }   
     
-    ETH_HandleTypeDef * getETHhandle() { return embot::hw::eth::bsp::getBSP().getPROP(embot::hw::EtH::one)->handle; }
+    // conversions to the values of the stm32 hal. they return false if the MAC of the MPU does not support the value. 
+    // ETH_SPEED_1000M is defined only in the hal of the MPUs w/ a gigabit MAC, which also have RGMII
+    
+    bool tostm32(embot::hw::eth::Speed s, uint32_t &value)
+    {
+        switch(s)
+        {
+            case embot::hw::eth::Speed::Mbps10:     { value = ETH_SPEED_10M; }      return true;
+            case embot::hw::eth::Speed::Mbps100:    { value = ETH_SPEED_100M; }     return true;
+#if defined(ETH_SPEED_1000M)
+            case embot::hw::eth::Speed::Mbps1000:   { value = ETH_SPEED_1000M; }    return true;
+#endif
+            default:                                                                return false;
+        }
+    }
+    
+    bool tostm32(embot::hw::eth::MediaInterface m, ETH_MediaInterfaceTypeDef &value)
+    {
+        switch(m)
+        {
+            case embot::hw::eth::MediaInterface::RMII:  { value = HAL_ETH_RMII_MODE; }  return true;
+#if defined(ETH_SPEED_1000M)
+            case embot::hw::eth::MediaInterface::RGMII: { value = HAL_ETH_RGMII_MODE; } return true;
+#endif
+            default:                                                                    return false;
+        }
+    }
     
     HAL_StatusTypeDef ETH_Init()
     { 
@@ -222,17 +241,21 @@ namespace embot::hw::lwip::stm32 {
             return HAL_OK;
         }
         
+        ETH_MediaInterfaceTypeDef mediainterface {HAL_ETH_RMII_MODE};
+        if(false == tostm32(embot::hw::eth::bsp::getBSP().getPROP(embot::hw::EtH::one)->mediainterface, mediainterface))
+        {
+            return HAL_ERROR;
+        }
+        
         // EthHandle.Init.MACAddr is a pointer to a static arry of 6 bytes, ordered w/ the oui0 in lsb
         // so, 00:1A:2B:3C:4D:5E is inside a arry[6] = {0x00, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E}
         pEthHandle()->Instance = ETH;
         pEthHandle()->Init.MACAddr = embot::hw::lwip::data::ipConfig.macaddr.v;
-        pEthHandle()->Init.MediaInterface = HAL_ETH_RMII_MODE;
+        pEthHandle()->Init.MediaInterface = mediainterface;
         pEthHandle()->Init.RxDesc = DMARxDscrTab;
         pEthHandle()->Init.TxDesc = DMATxDscrTab;
         pEthHandle()->Init.RxBuffLen = ETH_RX_BUFFER_SIZE;
         
-        // embot::hw::lwip::get(dmarxdes, dmatxdes, ethrxbufsize); e questo modulo li possiede. 
-
         // configure ethernet peripheral (GPIOs, clocks, MAC, DMA)
         HAL_StatusTypeDef r = HAL_ETH_Init(pEthHandle());   
 
@@ -242,93 +265,49 @@ namespace embot::hw::lwip::stm32 {
     }
 
     
+    // it applies to the MAC and to lwip the link given by the bsp, only if it has changed since the last call. 
+    // it is called by low_level_init() and then periodically by Ethernet_Link_Periodic_Handle()
     void ethernet_link_check_state(netIF *netif)
     {
-        ETH_MACConfigTypeDef MACConf = {0};
-        //      int32_t PHYLinkState = 0U;
-        uint32_t linkchanged = 0U, speed = 0U, duplex =0U;
-
-
-        static uint8_t first = 1;
-
-        if(1 == first)
-        {
-            linkchanged = 1;
-            first = 0;
-        }
-              
+        using embot::hw::eth::MAClink;
         
-        if(linkchanged)
+        // what is applied now. at first the MAC is not started, so: down
+        static MAClink applied (MAClink::State::down, embot::hw::eth::Speed::Mbps100, embot::hw::eth::Duplex::full);
+        
+        const MAClink link {embot::hw::eth::bsp::getBSP().maclink(embot::hw::EtH::one)};
+        
+        if(link == applied)
         {
-            duplex = ETH_FULLDUPLEX_MODE;
-            speed = ETH_SPEED_100M;
-
-            
-            HAL_ETH_GetMACConfig(pEthHandle(), &MACConf);
-            MACConf.DuplexMode = duplex;
-            MACConf.Speed = speed;
-            HAL_ETH_SetMACConfig(pEthHandle(), &MACConf);
-            HAL_ETH_Start_IT(pEthHandle());  
-            netif_set_up(netif);
-            netif_set_link_up(netif);
+            return;
         }
-
-        return;
-
-//    #else
-
-
-//      PHYLinkState = LAN8742_GetLinkState(&LAN8742);
-
-//      if(netif_is_link_up(netif) && (PHYLinkState <= LAN8742_STATUS_LINK_DOWN))
-//      {
-//        HAL_ETH_Stop(&EthHandle);
-//        netif_set_down(netif);
-//        netif_set_link_down(netif);
-//      }
-//      else if(!netif_is_link_up(netif) && (PHYLinkState > LAN8742_STATUS_LINK_DOWN))
-//      {
-//        switch (PHYLinkState)
-//        {
-//        case LAN8742_STATUS_100MBITS_FULLDUPLEX:
-//          duplex = ETH_FULLDUPLEX_MODE;
-//          speed = ETH_SPEED_100M;
-//          linkchanged = 1;
-//          break;
-//        case LAN8742_STATUS_100MBITS_HALFDUPLEX:
-//          duplex = ETH_HALFDUPLEX_MODE;
-//          speed = ETH_SPEED_100M;
-//          linkchanged = 1;
-//          break;
-//        case LAN8742_STATUS_10MBITS_FULLDUPLEX:
-//          duplex = ETH_FULLDUPLEX_MODE;
-//          speed = ETH_SPEED_10M;
-//          linkchanged = 1;
-//          break;
-//        case LAN8742_STATUS_10MBITS_HALFDUPLEX:
-//          duplex = ETH_HALFDUPLEX_MODE;
-//          speed = ETH_SPEED_10M;
-//          linkchanged = 1;
-//          break;
-//        default:
-//          break;
-//        }
-//     
-//        if(linkchanged)
-//        {
-//          /* Get MAC Config MAC */
-//          HAL_ETH_GetMACConfig(&EthHandle, &MACConf);
-//          MACConf.DuplexMode = duplex;
-//          MACConf.Speed = speed;
-//          HAL_ETH_SetMACConfig(&EthHandle, &MACConf);
-//          //HAL_ETH_Start(&EthHandle);
-//          HAL_ETH_Start_IT(&EthHandle);  
-//          netif_set_up(netif);
-//          netif_set_link_up(netif);
-//        }
-//      }
-//    #endif 
-
+        
+        if(applied.isup())
+        {   // the link was lost, or it has a new speed / duplex: the MAC must be stopped before it can be configured
+            netif_set_link_down(netif);
+            HAL_ETH_Stop_IT(pEthHandle());
+            applied.state = MAClink::State::down;
+        }
+        
+        uint32_t speed {ETH_SPEED_100M};
+        if((false == link.isup()) || (false == tostm32(link.speed, speed)))
+        {
+            return;
+        }
+        
+        ETH_MACConfigTypeDef MACConf = {0};
+        HAL_ETH_GetMACConfig(pEthHandle(), &MACConf);
+        MACConf.DuplexMode = (embot::hw::eth::Duplex::full == link.duplex) ? ETH_FULLDUPLEX_MODE : ETH_HALFDUPLEX_MODE;
+        MACConf.Speed = speed;
+        HAL_ETH_SetMACConfig(pEthHandle(), &MACConf);
+        
+        if(HAL_OK != HAL_ETH_Start_IT(pEthHandle()))
+        {   // applied stays down: we try again at the next call
+            return;
+        }
+        
+        applied = link;
+        netif_set_up(netif);
+        netif_set_link_up(netif);   // the MAC is started, so lwip can send its gratuitous ARP
     }      
     
     err_t low_level_output(struct netif *netif, struct pbuf *p)
@@ -376,7 +355,10 @@ namespace embot::hw::lwip::stm32 {
         TxConfig.TxBuffer = Txbuffer;
         TxConfig.pData = p;
 
-        HAL_ETH_Transmit(pEthHandle(), &TxConfig, ETH_DMA_TRANSMIT_TIMEOUT);
+        if(HAL_OK != HAL_ETH_Transmit(pEthHandle(), &TxConfig, ETH_DMA_TRANSMIT_TIMEOUT))
+        {   // lwip gives the error to who sends: the socket receives Error::txsendfailed
+            errval = ERR_IF;
+        }
 
         return errval;                
     }
@@ -417,38 +399,14 @@ namespace embot::hw::lwip::stm32 {
         /* Initialize the RX POOL */
         LWIP_MEMPOOL_INIT(RX_POOL);
 
-//#if defined(amcmj1BOARD)
-
-
-    //    HAL_ETH_Start_IT(&EthHandle);
-
-    //    eth_bsp_init(&EthHandle);
-
         netif_set_up(netif);
-        netif_set_link_up(netif);
+        // the link is set up by ethernet_link_check_state(), only if it is really up
 
-//#else
-//    /* Set PHY IO functions */
-//    LAN8742_RegisterBusIO(&LAN8742, &LAN8742_IOCtx);
-
-//    /* Initialize the LAN8742 ETH PHY */
-//    if(LAN8742_Init(&LAN8742) != LAN8742_STATUS_OK)
-//    {
-//    netif_set_link_down(netif);
-//    netif_set_down(netif);
-//    return;
-//    }
-//#endif
-
-    if (hal_eth_init_status == HAL_OK)
-    {
-        /* Get link state */
-        ethernet_link_check_state(netif);
-    }
-    else
-    {
-        //    Error_Handler();
-    }
+        if (hal_eth_init_status == HAL_OK)
+        {
+            /* Get link state */
+            ethernet_link_check_state(netif);
+        }
     
 #endif /* LWIP_ARP || LWIP_ETHERNET */
 
@@ -505,19 +463,13 @@ namespace embot::hw::lwip {
             #if LWIP_DHCP
             /* Update DHCP state machine */
             DHCP_state = DHCP_START;
-            #else
-            //    BSP_LED_On(LED2);
-            //    BSP_LED_Off(LED3);
             #endif /* LWIP_DHCP */
-            }
-            else
-            {
+        }
+        else
+        {
             #if LWIP_DHCP
             /* Update DHCP state machine */
             DHCP_state = DHCP_LINK_DOWN;
-            #else
-            //    BSP_LED_Off(LED2);
-            //    BSP_LED_On(LED3);
             #endif /* LWIP_DHCP */
         }        
     }
@@ -705,7 +657,6 @@ extern "C"
 {
     void HAL_ETH_RxCpltCallback(ETH_HandleTypeDef *heth)
     {
-        //LWIP_UNUSED_ARG(heth);
         embot::hw::lwip::data::onRXethframe.execute();
     }
 }

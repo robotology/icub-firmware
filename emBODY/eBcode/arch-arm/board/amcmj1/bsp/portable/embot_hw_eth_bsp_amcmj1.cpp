@@ -100,7 +100,7 @@ namespace embot::hw::eth::bsp {
 
 #if defined(EMBOT_ENABLE_hw_eth_LWIP)    
     ETH_HandleTypeDef theETHhandle {};
-    constexpr PROP eth1p = { &theETHhandle };
+    constexpr PROP eth1p = { &theETHhandle, embot::hw::eth::MediaInterface::RMII };
 #else                  
     constexpr PROP eth1p = { &heth }; 
 #endif    
@@ -223,6 +223,13 @@ namespace embot::hw::eth::bsp {
     embot::hw::MACaddress BSP::macadddress(embot::hw::EtH e) const
     {
         return theMAC;
+    }
+    
+    embot::hw::eth::MAClink BSP::maclink(embot::hw::EtH e) const
+    {
+        // the MAC is wired to port 3 of the KSZ8563 switch w/ RMII: always up, 100 Mbps, full duplex. 
+        // the cables are on the other two ports: see BSP::islinkup()
+        return embot::hw::eth::MAClink(embot::hw::eth::MAClink::State::up, embot::hw::eth::Speed::Mbps100, embot::hw::eth::Duplex::full);
     }
     
 #endif    
