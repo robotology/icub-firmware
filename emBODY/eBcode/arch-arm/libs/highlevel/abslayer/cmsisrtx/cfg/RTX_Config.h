@@ -72,7 +72,7 @@
  
 //   <e>Round-Robin Thread switching
 //   <i> Enables Round-Robin Thread switching.
-// cmsisrtx/embot: no round-robin: it was not used with cmsisos2 (original: 1)
+// cmsisrtx/embot: no round-robin: it was not used with the former cmsisos2 lib (original: 1)
 #ifndef OS_ROBIN_ENABLE
 #define OS_ROBIN_ENABLE             0
 #endif
@@ -147,7 +147,7 @@
 //     <96=> 96 entries  <128=> 128 entries  <196=> 196 entries  <256=> 256 entries
 //   <i> RTOS Functions called from ISR store requests to this buffer.
 //   <i> Default: 16 entries
-// cmsisrtx/embot: as the isr queue of embot_os_rtos.cpp with cmsisos2 (original: 16)
+// cmsisrtx/embot: as the isr queue of the former cmsisos2 lib (original: 16)
 #ifndef OS_ISR_FIFO_QUEUE
 #if (CMSISRTX_RUNTIME_CONFIG != 0)
 #define OS_ISR_FIFO_QUEUE           16   // cmsisrtx/embot: fallback, see above
@@ -259,7 +259,7 @@
 //   <q>Stack usage watermark
 //   <i> Initializes thread stack with watermark pattern for analyzing stack usage.
 //   <i> Enabling this option increases significantly the execution time of thread creation.
-// cmsisrtx/embot: stack watermark on: it is what cmsisos2 used (osRtxConfigStackWatermark) (original: 0)
+// cmsisrtx/embot: stack watermark on: it is what the former cmsisos2 lib used (osRtxConfigStackWatermark) (original: 0)
 // cmsisrtx/embot: 1 in the debug lib, 0 in the fast lib (CMSISRTX_FAST)
 #ifndef OS_STACK_WATERMARK
 #if defined(CMSISRTX_FAST)
@@ -304,7 +304,7 @@
 //     <48=> Realtime
 //   <i> Defines priority for timer thread
 //   <i> Default: High
-// cmsisrtx/embot: osPriorityRealtime7, as the timer thread of embot_os_rtos.cpp with cmsisos2 (original: 40)
+// cmsisrtx/embot: osPriorityRealtime7, as the timer thread of the former cmsisos2 lib (original: 40)
 #ifndef OS_TIMER_THREAD_PRIO
 #define OS_TIMER_THREAD_PRIO        55
 #endif
@@ -353,7 +353,7 @@
 //   <i> Number of concurrent active timer callback functions.
 //   <i> May be set to 0 when timers are not used.
 //   <i> Default: 4
-// cmsisrtx/embot: as the timer queue of embot_os_rtos.cpp with cmsisos2 (original: 4)
+// cmsisrtx/embot: as the timer queue of the former cmsisos2 lib (original: 4)
 #ifndef OS_TIMER_CB_QUEUE
 #if (CMSISRTX_RUNTIME_CONFIG != 0)
 #define OS_TIMER_CB_QUEUE           4   // cmsisrtx/embot: fallback, see above

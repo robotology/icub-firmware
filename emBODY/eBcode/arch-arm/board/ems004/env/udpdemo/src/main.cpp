@@ -4,11 +4,6 @@
  * email:   marco.accame@iit.it
 */
 
-#if defined(EMBOT_USE_rtos_cmsisos2)
-
-#warning CAVEAT: this project does not run if EMBOT_USE_rtos_cmsisos2 is defined
-
-#endif
 
 // --------------------------------------------------------------------------------------------------------------------
 // - external dependencies
