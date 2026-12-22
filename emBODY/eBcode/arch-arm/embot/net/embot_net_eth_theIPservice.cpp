@@ -39,7 +39,7 @@ struct theIPservice::Impl
     static void tIPservice(void *p) { reinterpret_cast<embot::os::Thread*>(p)->run(); }
 
     
-    // while resolving, the ARP request is repeated with this period until the timeout expires
+    // while resolve() waits, the ARP request is repeated with this period until the timeout expires
     static constexpr embot::core::relTime arpretryperiod = 100 * embot::core::time1millisec;
     
     static constexpr embot::os::EventMask evRX  = embot::os::bitpos2event(embot::core::tointegral(theIPservice::Event::RX));
@@ -53,11 +53,11 @@ struct theIPservice::Impl
 
     struct Cmd
     {
-        enum class Op { none, attach, detach, resolve };
+        // arprequest: it sends an ARP request. arpcheck: it does not. the result of both is true if the address is resolved now
+        enum class Op { none, attach, detach, arprequest, arpcheck };
         Op op {Op::none};
         Socket *socket {nullptr};
         IPaddress address {};
-        embot::core::relTime tout {0};      // for resolve: the time allowed to get the ARP reply
         bool result {false};
     };
 
@@ -74,15 +74,6 @@ struct theIPservice::Impl
     std::atomic<CState> cstate {CState::idle};
     embot::os::rtos::mutex_t *mtxcaller {nullptr};      // serialises the callers. it has priority inheritance
     embot::os::rtos::semaphore_t *done {nullptr};       // released once, by finish(), when a command is completed
-
-    // while a resolve() is running, the caller waits up to tout + this slack, so that a resolve with tout = 0 
-    // (one attempt) can be completed by the service thread also when the caller has the highest priority (init thread)
-    embot::core::relTime resolveslack() const { return 2 * config.tickperiod; }
-
-    // state of a resolve() which is waiting for the ARP reply
-    bool resolving {false};
-    embot::core::Time arpdeadline {0};
-    embot::core::Time arplast {0};
 
     // - attached sockets ----------------------------------------------------------------------------------------
 
@@ -150,8 +141,8 @@ struct theIPservice::Impl
     // blocking, but it gives up after @tout (reltimeWaitForever: never). tout bounds the whole call: the wait for the 
     // slot (another caller may be using it) plus the wait for the completion of the command.
     // if it gives up before the service thread has started the command, the command is cancelled and will never run.
-    // if the service thread has already started it, the caller waits for its end, which is soon (attach and detach are
-    // instantaneous, resolve ends at its own timeout).
+    // if the service thread has already started it, the caller waits for its end, which is soon: no command waits for
+    // something that comes from the network.
     bool execute(Cmd::Op op, Socket *s, const IPaddress &a, embot::core::relTime tout, bool initallowed = false)
     {
         // not started, or called by a thread which cannot use it (the service thread itself would wait for itself) 
@@ -168,22 +159,17 @@ struct theIPservice::Impl
             return false;
         }
 
-        // what is left of the timeout. a resolve gets a small extra to let the service thread do its attempts (see resolveslack())
+        // what is left of the timeout
         embot::core::relTime wait = tout;
         if(false == forever)
         {
             embot::core::relTime elapsed = static_cast<embot::core::relTime>(embot::core::now() - t0);
             wait = (elapsed >= tout) ? 0 : (tout - elapsed);
-            if(Cmd::Op::resolve == op)
-            {
-                wait += resolveslack();
-            }
         }
 
         cmd.op = op;
         cmd.socket = s;
         cmd.address = a;
-        cmd.tout = tout;
         cmd.result = false;
         cstate.store(CState::posted);
 
@@ -214,6 +200,50 @@ struct theIPservice::Impl
         return result;
     }
 
+    // it sends the ARP request and waits until the address is resolved or until @tout expires. tout = 0: only one attempt, no wait.
+    // it is the caller which waits, in here and w/out the command slot, not the service thread: so if the reply never comes 
+    // (no cable, host off) the commands of the other threads are executed at once.
+    // each command is instantaneous: its timeout only bounds the wait for the service thread, which may still be in its startup().
+    bool resolve(const IPaddress &a, embot::core::relTime tout)
+    {
+        if((nullptr == thread) || (false == callerisok(true)))
+        {
+            return false;
+        }
+
+        const bool forever = (embot::core::reltimeWaitForever == tout);
+        const embot::core::Time start = embot::core::now();
+        embot::core::Time lastrequest = start;
+
+        bool resolved = execute(Cmd::Op::arprequest, nullptr, a, Socket::defaulttimeout, true);
+
+        while(false == resolved)
+        {
+            const embot::core::Time elapsed = embot::core::now() - start;
+            if((false == forever) && (elapsed >= tout))
+            {
+                return false;
+            }
+
+            embot::core::relTime pause = config.tickperiod;
+            if((false == forever) && ((tout - elapsed) < pause))
+            {
+                pause = static_cast<embot::core::relTime>(tout - elapsed);
+            }
+            embot::os::rtos::thread_sleep(embot::os::rtos::scheduler_thread_running(), pause);
+
+            const embot::core::Time now = embot::core::now();
+            const bool again = (now - lastrequest) >= arpretryperiod;
+            if(true == again)
+            {
+                lastrequest = now;
+            }
+            resolved = execute(again ? Cmd::Op::arprequest : Cmd::Op::arpcheck, nullptr, a, Socket::defaulttimeout, true);
+        }
+
+        return true;
+    }
+
 
     // - service thread side --------------------------------------------------------------------------------------
 
@@ -226,7 +256,6 @@ struct theIPservice::Impl
             return;
         }
         cmd.result = result;
-        resolving = false;
         cstate.store(CState::done);
         embot::os::rtos::semaphore_release(done);
     }
@@ -409,7 +438,7 @@ struct theIPservice::Impl
         }
     }
 
-    void startcommand(embot::core::Time now)
+    void startcommand()
     {
         // the caller may have cancelled the command in the meantime: in such a case the swap fails and we do nothing
         CState expected = CState::posted;
@@ -422,46 +451,14 @@ struct theIPservice::Impl
         {
             case Cmd::Op::attach:  { finish(doattach(*cmd.socket)); } break;
             case Cmd::Op::detach:  { finish(dodetach(*cmd.socket)); } break;
-            case Cmd::Op::resolve:
+            case Cmd::Op::arprequest:
             {
-                if(true == embot::net::lwip::arp::resolve(cmd.address, true))
-                {
-                    finish(true);
-                }
-                else if(0 == cmd.tout)
-                {
-                    finish(false);
-                }
-                else
-                {
-                    resolving = true;
-                    arplast = now;
-                    arpdeadline = now + cmd.tout;
-                }
+                // arp::resolve() tells that the request was sent, not that the host has replied: we must look in the ARP table
+                embot::net::lwip::arp::resolve(cmd.address, true);
+                finish(embot::net::lwip::arp::isresolved(cmd.address));
             } break;
+            case Cmd::Op::arpcheck: { finish(embot::net::lwip::arp::isresolved(cmd.address)); } break;
             default: break;
-        }
-    }
-
-    void checkresolve(embot::core::Time now)
-    {
-        if(false == resolving)
-        {
-            return;
-        }
-
-        if(true == embot::net::lwip::arp::isresolved(cmd.address))
-        {
-            finish(true);
-        }
-        else if(now >= arpdeadline)
-        {
-            finish(false);
-        }
-        else if((now - arplast) >= arpretryperiod)
-        {
-            embot::net::lwip::arp::resolve(cmd.address, true);
-            arplast = now;
         }
     }
 
@@ -493,7 +490,7 @@ struct theIPservice::Impl
         // a command is looked for at every wake up, not only when evCMD is set: its state says if there is one (a load)
         if(CState::posted == cstate.load())
         {
-            startcommand(now);
+            startcommand();
         }
 
         // received frames. they end up in onRXdatagram(). checkinput() empties the whole queue of the driver, so evRX is enough.
@@ -510,8 +507,6 @@ struct theIPservice::Impl
         {
             transmitall();
         }
-
-        checkresolve(now);
     }
 
     static void startupthread(embot::os::Thread *, void *p) { reinterpret_cast<Impl*>(p)->startup(); }
@@ -562,7 +557,7 @@ bool theIPservice::initialise(const Config &config)
 
 bool theIPservice::resolve(const embot::net::eth::IPaddress &remoteaddress, embot::core::relTime tout)
 {
-    return pImpl->execute(Impl::Cmd::Op::resolve, nullptr, remoteaddress, tout, true);
+    return pImpl->resolve(remoteaddress, tout);
 }
 
 bool theIPservice::attach(embot::net::eth::Socket &socket, embot::core::relTime tout)
