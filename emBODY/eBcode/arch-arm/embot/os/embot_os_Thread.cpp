@@ -31,6 +31,27 @@
 #include "embot_os_rtos.h"
 
 
+// it must be the first thing done by the loop of a thread created w/ start(), before its startup().
+// if the new thread has a higher priority than its creator, it runs before embot::os::rtos::thread_new() has returned: at that moment 
+// start() has not stored the handle nor associated it w/ the embot::os::Thread yet. w/out them, inside startup() we would have 
+// theScheduler::scheduled() = nullptr and a setEvent() of the thread to itself would be lost. so the thread does it by itself, and
+// then start() does it again w/ the same values.
+static void s_selfregister(embot::os::Thread *t, embot::os::rtos::thread_t *&rtosthread)
+{
+    embot::os::rtos::thread_t *self {embot::os::rtos::scheduler_thread_running()};
+    
+    if(nullptr == rtosthread)
+    {
+        rtosthread = self;
+    }
+    
+    if(nullptr == embot::os::rtos::scheduler_getassociated(self))
+    {
+        embot::os::rtos::scheduler_associate(self, t);
+    }
+}
+
+
 // - class InitThread
 
 // --------------------------------------------------------------------------------------------------------------------
@@ -293,6 +314,7 @@ struct embot::os::EventThread::Impl
     static void os_eventdriven_loop(void *p) 
     {
         EventThread *t = reinterpret_cast<EventThread*>(p);
+        s_selfregister(t, t->pImpl->rtosthread);
         const embot::core::relTime tout = t->pImpl->config.timeout; 
         const Thread::fpStartup startup = t->pImpl->config.startup;
         const Thread::fpOnEvent onevent = t->pImpl->config.onevent;
@@ -456,6 +478,7 @@ struct embot::os::MultiEventThread::Impl
     static void os_multieventdriven_loop(void *p) 
     {
         MultiEventThread *t = reinterpret_cast<MultiEventThread*>(p);
+        s_selfregister(t, t->pImpl->rtosthread);
         const embot::core::relTime tout = t->pImpl->config.timeout; 
         const embot::os::EventMask waitmask = t->pImpl->config.waitmask;
         const embot::os::EventWaitMode waitmode = t->pImpl->config.waitmode;
@@ -626,6 +649,7 @@ struct embot::os::MessageThread::Impl
     static void os_messagedriven_loop(void *p) 
     {
         MessageThread *t = reinterpret_cast<MessageThread*>(p);
+        s_selfregister(t, t->pImpl->rtosthread);
         const embot::core::relTime tout = t->pImpl->config.timeout; 
         const Thread::fpStartup startup = t->pImpl->config.startup;
         const Thread::fpOnMessage onmessage = t->pImpl->config.onmessage;
@@ -802,6 +826,7 @@ struct embot::os::ValueThread::Impl
     static void os_valuedriven_loop(void *p) 
     {
         ValueThread *t = reinterpret_cast<ValueThread*>(p);
+        s_selfregister(t, t->pImpl->rtosthread);
         const embot::core::relTime tout = t->pImpl->config.timeout; 
         const Thread::fpStartup startup = t->pImpl->config.startup;
         const Thread::fpOnValue onvalue = t->pImpl->config.onvalue;
@@ -1019,6 +1044,7 @@ struct embot::os::CallbackThread::Impl
     static void os_callbackdriven_loop(void *p) 
     {        
         CallbackThread *t = reinterpret_cast<CallbackThread*>(p);
+        s_selfregister(t, t->pImpl->rtosthread);
         const embot::core::relTime tout = t->pImpl->config.timeout; 
         const Thread::fpStartup startup = t->pImpl->config.startup;
         const Thread::fpAfterCallback after = (nullptr != t->pImpl->config.aftercallback) ? (t->pImpl->config.aftercallback) : (dummyAfter);
@@ -1064,6 +1090,7 @@ struct embot::os::CallbackThread::Impl
     static void os_callbackdriven_loop(void *p) 
     {
         CallbackThread *t = reinterpret_cast<CallbackThread*>(p);
+        s_selfregister(t, t->pImpl->rtosthread);
         const embot::core::relTime tout = t->pImpl->config.timeout; 
         const Thread::fpStartup startup = t->pImpl->config.startup;
         const Thread::fpAfterCallback after = (nullptr != t->pImpl->config.aftercallback) ? (t->pImpl->config.aftercallback) : (dummyAfter);
@@ -1294,6 +1321,7 @@ struct embot::os::PeriodicThread::Impl
     static void os_periodic_loop(void *p) 
     {
         PeriodicThread *t = reinterpret_cast<PeriodicThread*>(p);
+        s_selfregister(t, t->pImpl->rtosthread);
         const embot::core::relTime period = t->pImpl->config.period; 
         const Thread::fpStartup startup = t->pImpl->config.startup;
         const Thread::fpOnPeriod onperiod = t->pImpl->config.onperiod;
