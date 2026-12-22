@@ -111,6 +111,12 @@ extern int32_t analog_RawCph2(void);
 extern int32_t analog_RawCph3(void);
 extern void analog_MovingAverage(int32_t i1, int32_t i2, int32_t i3);
 
+#if defined(MOTORHALCONFIG_ADC1_UPDATED_BY_TICK)
+// with this macro ADC1 and its circular DMA run as usual but they do not raise interrupts. so vref_mV, used by the conversion of
+// the phase currents and by analogVin(), and the input current are updated by this function: call it regularly, e.g. every 1 ms.
+extern void analog_UpdateADC1(void);
+#endif
+
 #endif // #if defined(MOTORHAL_changes)
 
 #ifdef __cplusplus

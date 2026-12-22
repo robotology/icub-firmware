@@ -27,6 +27,13 @@
 
 #define MOTORHALCONFIG_DONTUSE_RUNTIMECURR_FILTERING
 
+// ADC1 acquires VREFINT, Vin, the input current and more. its circular DMA always fills adc1_Buffer.
+// - w/ MOTORHALCONFIG_ADC1_UPDATED_BY_TICK the DMA raises no interrupts: analog_UpdateADC1(), called every 1 ms by the control
+//   tick, computes vref_mV (w/ a moving average of the raw VREFINT) and the input current.
+// - w/out it: the interrupts of half and full transfer of the DMA compute them every few hundreds of us, as in the past.
+// it is an intermediate fix until the refactoring of the bsp w/ embot::hw::analog (as on the amcmj1).
+#define MOTORHALCONFIG_ADC1_UPDATED_BY_TICK
+
 #if defined(MOTORHALCONFIG_DONTUSE_FLASH)
         
 #include "pwm.h"

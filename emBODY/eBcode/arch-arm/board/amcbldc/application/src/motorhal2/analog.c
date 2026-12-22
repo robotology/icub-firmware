@@ -576,6 +576,10 @@ HAL_StatusTypeDef analogInit(void)
 					(HAL_OK == HAL_ADC_Start_DMA(&hadc2, (void *)&adc2_Buffer, sizeof(adc2_Buffer)/sizeof(uint16_t))))
 #endif
 				{
+#if defined(MOTORHALCONFIG_ADC1_UPDATED_BY_TICK)
+                    /* DMA1_Channel1 keeps on filling adc1_Buffer, but only its transfer error interrupt stays enabled */
+                    __HAL_DMA_DISABLE_IT(hadc1.DMA_Handle, DMA_IT_HT | DMA_IT_TC);
+#endif
 					/* DMA is running now */
 					result = HAL_OK;
 				}
@@ -787,6 +791,44 @@ int32_t analog_RawCph3(void)
 {
     return cph3Filter.avg >> ANALOG_AVG_FILTER_SHIFT;
 }
+
+#if defined(MOTORHALCONFIG_ADC1_UPDATED_BY_TICK)
+void analog_UpdateADC1(void)
+{
+    // it replaces adc1_TransferComplete_cb(). the DMA writes the buffer at any time, so we read each value only once.
+    s_analog_raw_cinput = *(const volatile int16_t *)&adc1_Buffer.cin;
+
+    // vref_mV scales the phase currents and Vin and here it lasts for 1 ms: so we use the moving average of the raw values of
+    // VREFINT, because a single one may be wrong by more than 1%. w/ a call every 1 ms the average is over 32 ms.
+    constexpr uint32_t numberofsamples {32};
+    static uint16_t samples[numberofsamples] = {0};
+    static uint32_t sum = 0;        // max is 32*4095
+    static uint32_t index = 0;
+
+    const uint16_t vref = *(const volatile uint16_t *)&adc1_Buffer.vref;
+    if (0 == vref)
+    {   // not converted yet: we keep the value we have, which at startup is the nominal one
+        return;
+    }
+
+    if (0 == sum)
+    {   // the first valid sample fills the filter, so that the average is good straight away
+        for (uint32_t i = 0; i < numberofsamples; i++) samples[i] = vref;
+        sum = numberofsamples * vref;
+    }
+    else
+    {
+        sum += vref;
+        sum -= samples[index];
+        samples[index] = vref;
+        if (++index >= numberofsamples) index = 0;
+    }
+
+    // max of k_vref is 3000*4095, so k_vref*32 fits in 32 bits.
+    // the FOC interrupt reads vref_mV: it is written w/ a single access of 16 bits, so there is no need of protection
+    vref_mV = (numberofsamples * k_vref + (sum>>1)) / sum;
+}
+#endif
 
 //int32_t analog_raw2mAmps(int32_t raw)
 //{

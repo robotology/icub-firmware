@@ -1118,12 +1118,12 @@ void init(const Configuration &config)
                 /* Calculate the proportionality constant */
                 Kvrefcal = static_cast<uint32_t>(VREFINT_CAL_VREF) * VREFINT_CAL;
                 
-                /* Init the Vref filter to the nominal value */
+                /* Init the Vref filter to the nominal value. It holds raw samples of VREFINT, not mV: VREFINT_CAL is the one @ 3.3 V */
                 for (uint8_t i = 0; i < VrefFilter.buf.size(); i++)
                 {
-                    VrefFilter.buf[i] = 3300;
+                    VrefFilter.buf[i] = VREFINT_CAL;
                 }
-                VrefFilter.avg = VrefFilter.buf.size() * 3300;
+                VrefFilter.avg = VrefFilter.buf.size() * VREFINT_CAL;
                 VrefFilter.idx = 0;
                 
                 /* Clear the Cin filter */
