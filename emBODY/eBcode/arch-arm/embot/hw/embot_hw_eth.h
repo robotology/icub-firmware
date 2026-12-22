@@ -35,6 +35,33 @@ namespace embot::hw::eth {
     enum class PORT : uint8_t { one = 0, two = 1, three = 2, none = 31, maxnumberof = 3 };
     enum class ERR  : uint8_t { RxCRCerror = 0, RXunicast = 1, TXunicast = 2, RxByteCnt = 3, TxByteCnt = 4};
 
+    // the link of the MAC: what is at the other end of its RMII / RGMII interface, as told by the bsp of the board.
+    // - if the MAC has a PHY: it is what the PHY has negotiated on the cable, so it changes at run time
+    // - if the MAC has a switch (e.g. the amcmj1): it is the link MAC - switch, which is on the board and never changes.
+    //   the cables are on the ports of the switch: for them use islinkup(PHY)
+    enum class MediaInterface : uint8_t { RMII = 0, RGMII = 1 };
+    enum class Speed : uint8_t { Mbps10 = 0, Mbps100 = 1, Mbps1000 = 2 };
+    enum class Duplex : uint8_t { half = 0, full = 1 };
+
+    struct MAClink
+    {
+        enum class State : uint8_t { down = 0, up = 1 };
+
+        State state;
+        Speed speed;        // meaningful only if the link is up
+        Duplex duplex;      // meaningful only if the link is up
+
+        constexpr MAClink(State st, Speed sp, Duplex du) : state(st), speed(sp), duplex(du) {}
+
+        constexpr bool isup() const { return State::up == state; }
+
+        // two links which are down are equal, whatever their speed and duplex
+        constexpr bool operator == (const MAClink &o) const
+        {
+            return (state == o.state) && ((false == isup()) || ((speed == o.speed) && (duplex == o.duplex)));
+        }
+    };
+
     // standard api
     bool supported(embot::hw::EtH b);    
     bool initialised(embot::hw::EtH b);    

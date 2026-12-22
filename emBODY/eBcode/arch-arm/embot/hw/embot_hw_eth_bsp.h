@@ -40,8 +40,10 @@ namespace embot::hw::eth::bsp {
     struct PROP
     {
         ETH_Handle* handle {nullptr};
+        embot::hw::eth::MediaInterface mediainterface {embot::hw::eth::MediaInterface::RMII};    // used only w/ EMBOT_ENABLE_hw_eth_LWIP
         constexpr PROP() = default;
         constexpr PROP(ETH_Handle *h) : handle(h) {} 
+        constexpr PROP(ETH_Handle *h, embot::hw::eth::MediaInterface mi) : handle(h), mediainterface(mi) {} 
     };
        
     struct BSP : public embot::hw::bsp::SUPP
@@ -67,6 +69,8 @@ namespace embot::hw::eth::bsp {
 #if defined(EMBOT_ENABLE_hw_eth_LWIP)
         bool init(embot::hw::EtH e, const embot::hw::MACaddress m) const;
         MACaddress macadddress(embot::hw::EtH e) const;        
+        // the state of the link of the MAC. it is called periodically (100 ms) by the thread of theIPservice: it must be quick
+        embot::hw::eth::MAClink maclink(embot::hw::EtH e) const;
 #endif   
         
         bool islinkup(embot::hw::PHY phy) const;
