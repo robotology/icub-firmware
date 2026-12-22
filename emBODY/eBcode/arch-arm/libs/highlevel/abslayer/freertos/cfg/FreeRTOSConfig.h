@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 iCub Tech - Istituto Italiano di Tecnologia
+ * Copyright (C) 2026 MESH - Istituto Italiano di Tecnologia
  * Author:  Marco Accame
  * email:   marco.accame@iit.it
 */
@@ -173,7 +173,7 @@
 #define INCLUDE_vTaskDelete                         1
 #define INCLUDE_vTaskSuspend                        1       // needed: portMAX_DELAY waits forever only with it
 #define INCLUDE_xResumeFromISR                      0
-#define INCLUDE_vTaskDelayUntil                     0
+#define INCLUDE_vTaskDelayUntil                     1       // used by thread_period_wait() of embot::os::rtos
 #define INCLUDE_vTaskDelay                          1
 #define INCLUDE_xTaskGetSchedulerState              1
 #define INCLUDE_xTaskGetCurrentTaskHandle           1

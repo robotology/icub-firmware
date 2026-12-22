@@ -1,6 +1,6 @@
 
 /*
- * Copyright (C) 2026 iCub Tech - Istituto Italiano di Tecnologia
+ * Copyright (C) 2026 MESH - Istituto Italiano di Tecnologia
  * Author:  Marco Accame
  * email:   marco.accame@iit.it
 */
@@ -870,13 +870,13 @@ namespace embot { namespace os { namespace rtos {
         return xTaskGetCurrentTaskHandle();
     }
 
-    // -- the association of a FreeRTOS task with its embot::os::Thread, and of a thread with its periodic timer.
+    // -- the association of a FreeRTOS task with its embot::os::Thread, and of a thread with its period.
     // they are fixed tables, not std::map: no heap, no lock. A writer disables the interrupts for the few instructions of the
     // update, a reader (also an ISR, or freertos_error_notify()) does not lock anything and never sees a half written item.
     namespace freertos {
 
         constexpr uint32_t maxthreads {64};             // threads associated with an embot::os::Thread at the same time
-        constexpr uint32_t maxperiodictimers {32};      // threads with a period set by thread_period_set()
+        constexpr uint32_t maxperiodicthreads {32};     // threads with a period set by thread_period_set()
 
         template<typename V, uint32_t N>
         class PtrTable
@@ -1016,11 +1016,37 @@ namespace embot { namespace os { namespace rtos {
     }
 
     namespace freertos {
-        // the periodic timers of thread_period_set(), one per thread. constexpr constructor: constant initialisation, no guard
-        PtrTable<timer_t, maxperiodictimers> & periodictimers()
+        // the activations of a periodic thread, in ticks of the kernel. they are always at start + n * period
+        struct Periodic
         {
-            static PtrTable<timer_t, maxperiodictimers> tableoftimers {};
-            return tableoftimers;
+            TickType_t activation {0};  // the last one
+            TickType_t period {1};
+
+            constexpr Periodic(TickType_t start, TickType_t p) : activation(start), period((0 == p) ? 1 : p) {}
+
+            // it moves to the next activation. true: the thread must wait until the tick wakeup.
+            // false: the thread is late and must run now. it runs only once even if it missed more activations, and it keeps the phase.
+            // the differences are signed so that it works also when the tick wraps
+            bool next(TickType_t now, TickType_t &wakeup)
+            {
+                static_assert(sizeof(TickType_t) == sizeof(int32_t), "the tick must be of 32 bits");
+                activation += period;
+                const int32_t delay {static_cast<int32_t>(activation - now)};
+                if(delay > 0)
+                {
+                    wakeup = activation;
+                    return true;
+                }
+                activation += (static_cast<TickType_t>(-delay) / period) * period;
+                return false;
+            }
+        };
+
+        // the periods of thread_period_set(), one per thread. constexpr constructor: constant initialisation, no guard
+        PtrTable<Periodic, maxperiodicthreads> & periodics()
+        {
+            static PtrTable<Periodic, maxperiodicthreads> tableofperiods {};
+            return tableofperiods;
         }
     }
 
@@ -1031,15 +1057,8 @@ namespace embot { namespace os { namespace rtos {
         // call. a task which deletes itself never returns from here.
         if(nullptr != osthread)
         {
-            // the periodic timer of the thread (thread_period_set()) must go first: else it keeps notifying the deleted task,
-            // and xTaskNotify() on a deleted task that was waiting puts it back in the ready list (it runs again on memory
-            // already released). The timer task has the highest priority: after timer_delete() no callback can run.
-            timer_t *tmr {freertos::periodictimers().take(osthread)};
-            if(nullptr != tmr)
-            {
-                timer_stop(tmr);
-                timer_delete(tmr);
-            }
+            // the period of the thread (thread_period_set()), if any: nobody notifies the thread for it, we only release it
+            delete freertos::periodics().take(osthread);
             vTaskDelete(static_cast<TaskHandle_t>(osthread));
         }
     }
@@ -1054,36 +1073,64 @@ namespace embot { namespace os { namespace rtos {
         return true;
     }
 
+    // a periodic thread sleeps until its next activation w/ xTaskDelayUntil(): no timer, no switch to the timer task, no
+    // notification. it is the handler of the SysTick which makes the thread ready. it needs INCLUDE_vTaskDelayUntil = 1
     void thread_period_set(thread_t *osthread, embot::core::relTime period)
     {
-        // a periodic timer sets the event 0x1 of the thread. the timer of the thread is in a table, not in a std::map: no heap,
-        // and two threads can call this at the same time. thread_delete() removes it
-        freertos::PtrTable<timer_t, freertos::maxperiodictimers> &tableoftimers {freertos::periodictimers()};
-
-        timer_t *previous {tableoftimers.take(osthread)};
-        if(nullptr != previous)
-        {   // we stop and remove the previous one
-            timer_stop(previous);
-            timer_delete(previous);
+        if((nullptr == osthread) && (0 != period) && freertos::kernelstarted())
+        {   // the thread calls it before its creator could store the value returned by thread_new(): it happens if the thread has a
+            // higher priority than its creator
+            osthread = xTaskGetCurrentTaskHandle();
         }
+
+        // removed inside a critical section, so thread_period_wait() cannot use it any more: we can delete it
+        delete freertos::periodics().take(osthread);
 
         if(0 != period)
         {
-            timer_t *tmr {timer_new()};
-            timer_start(tmr, timerMode::forever, period, [](void *p){ event_set(p, 0x1); }, osthread);
-            if(false == tableoftimers.add(osthread, tmr))
+            // the first activation is one period from now
+            freertos::Periodic *p {new freertos::Periodic(xTaskGetTickCount(), freertos::reltime2tick(period))};
+            if(false == freertos::periodics().add(osthread, p))
             {   // another call set the period of the same thread in the meantime, or the table is full: we keep the other one
-                timer_stop(tmr);
-                timer_delete(tmr);
+                delete p;
                 embot::core::print("beware: embot::os::rtos::thread_period_set(): period of the thread already set or more than " +
-                                   std::to_string(freertos::maxperiodictimers) + " periodic threads");
+                                   std::to_string(freertos::maxperiodicthreads) + " periodic threads");
             }
         }
     }
 
+    // to be called only by the periodic thread
     void thread_period_wait(thread_t *osthread, embot::core::relTime period)
     {
-        event_get(embot::core::reltimeWaitForever);
+        if(nullptr == osthread)
+        {   // see thread_period_set()
+            osthread = xTaskGetCurrentTaskHandle();
+        }
+
+        const TickType_t now {xTaskGetTickCount()};
+        TickType_t wakeup {now};
+        TickType_t increment {1};
+        bool mustwait {false};
+
+        const uint32_t primask {freertos::irqsave()};
+        freertos::Periodic *p {freertos::periodics().get(osthread)};
+        const bool found {nullptr != p};
+        if(true == found)
+        {
+            mustwait = p->next(now, wakeup);
+            increment = p->period;      // copied: after the critical section p may be deleted by thread_period_set()
+        }
+        freertos::irqrestore(primask);
+
+        if(false == found)
+        {   // thread_period_set() was not called or it failed: we keep a period, but w/ a drift
+            vTaskDelay(freertos::reltime2tick(period));
+        }
+        else if(true == mustwait)
+        {   // it wakes up at previous + increment = wakeup. if the tick of wakeup arrives before the call, it returns at once
+            TickType_t previous {wakeup - increment};
+            xTaskDelayUntil(&previous, increment);
+        }
     }
 
     void thread_sleep(thread_t *osthread, embot::core::relTime delay)
