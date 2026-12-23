@@ -52,7 +52,7 @@ using namespace std;
 
 namespace embot { namespace hw { namespace lowlevel {
     
-#if defined(STM32HAL_STM32L4) || defined(STM32HAL_STM32H7) || defined(STM32HAL_STM32G4)
+#if defined(STM32HAL_STM32L4) || defined(STM32HAL_STM32H7) || defined(STM32HAL_STM32G4) || defined(STM32HAL_STM32N6)
 
 #if defined(__clang__) || defined(__GNUC__)
 // gcc-style inline assembly: valid for armclang (AC6), Arm Toolchain for Embedded (ATfE) and gcc.

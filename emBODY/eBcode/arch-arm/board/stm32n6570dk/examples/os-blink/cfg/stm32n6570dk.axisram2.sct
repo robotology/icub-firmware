@@ -1,0 +1,23 @@
+; this scatter file is for an application of the stm32n6570dk which the debugger loads in RAM (the board is in development boot).
+; it uses the AXISRAM2, 1 MB @ 0x34100000 (secure address), as the FSBL examples of STM32CubeN6 do:
+;
+; - code and constants: 0x34180400 for a size of 255k. the first 1k of the 256k is for the header that the boot rom wants
+;                       when the same image is stored in the external flash. the vector table is at the start
+;
+; - data:               0x341C0000 for a size of 256k. it has also stack and heap (see the startup file)
+
+LR_IROM1 0x34180400 0x0003FC00  {    ; load region size_region
+
+  ER_IROM1 0x34180400 0x0003FC00  {  ; load address = execution address
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+   .ANY (+XO)
+  }
+
+  RW_IRAM1 0x341C0000 0x00040000 {
+   .ANY (+RW +ZI)
+  }
+
+}
+

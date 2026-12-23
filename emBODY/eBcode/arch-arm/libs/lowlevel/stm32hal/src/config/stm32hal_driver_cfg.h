@@ -411,6 +411,16 @@ extern "C" {
     #else
         #error unknown driver version
     #endif  
+
+#elif   defined(STM32HAL_BOARD_STM32N6570DK)
+
+    #if     (STM32HAL_DRIVER_VERSION == 0x140)
+        #include "../src/config/stm32hal_driver_cfg_of_stm32n6570dk_v140.h"
+        // we also need some ll includes contained in the driver section
+        #include "../src/driver/stm32n6-v140/inc/stm32n6xx_ll_gpio.h"
+    #else
+        #error unknown driver version
+    #endif
     
 #else
 

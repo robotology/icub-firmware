@@ -343,7 +343,12 @@ namespace embot::hw::sys::DRIVER {
         memset((uint32_t *)NVIC->ICER, 0xFF, sizeof(NVIC->ICER));
         SysTick->CTRL = 0;
         SCB->ICSR |= SCB_ICSR_PENDSTCLR_Msk;
+#if defined(STM32HAL_STM32N6)
+        // no internal flash: the address is in RAM or in the external flash and we use it as it is
+        SCB->VTOR = flashstart;
+#else
         SCB->VTOR = FLASH_BASE | (flashstart & (uint32_t)0x1FFFFF80);
+#endif
         __set_MSP( ((unsigned int *)(SCB->VTOR))[0] );
         __set_CONTROL( 0 );
         __enable_irq();
@@ -359,7 +364,12 @@ namespace embot::hw::sys::DRIVER {
 
     void _relocatevectortable(std::uint32_t offset)
     {
+#if defined(STM32HAL_STM32N6)
+        // no internal flash, so there is not a base for the offset: SystemInit() sets VTOR with the address of the vector table
+        (void)offset;
+#else
         SCB->VTOR = FLASH_BASE | (offset & (uint32_t)0x1FFFFF80);
+#endif
     }
     
 #if !defined(EMBOT_REDEFINE_hw_bsp_DRIVER_uniqueid)
@@ -427,6 +437,9 @@ namespace embot::hw::sys::DRIVER {
             #elif defined(STM32G4) 
             s_hl_sys_numofops1sec /= 3;
             #warning specify tuning must be verified
+            #elif defined(STM32N6)
+            // measured on the stm32n6570dk @ 600 MHz w/ code in AXISRAM and I-cache on: 3 cycles per iteration
+            s_hl_sys_numofops1sec /= 3;
             #else
             #error specify tuning             
             #endif

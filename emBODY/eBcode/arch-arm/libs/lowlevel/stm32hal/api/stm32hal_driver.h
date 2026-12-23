@@ -285,7 +285,14 @@ extern "C" {
         #endif        
         #define STM32HAL_DRIVER_VERSION 0x1D3     
     #endif        
-       
+
+#elif   defined(STM32HAL_BOARD_STM32N6570DK)
+
+    // only one possible driver
+    #if !defined(STM32HAL_DRIVER_V140)
+        #define STM32HAL_DRIVER_V140
+    #endif
+    #define STM32HAL_DRIVER_VERSION 0x140
 
 #else
     #error STM32HAL: the STM32HAL_BOARD_${B} is undefined
@@ -303,6 +310,8 @@ extern "C" {
 #elif defined(STM32HAL_STM32H7)
     // nothing so far for can on h7
 #elif defined(STM32HAL_STM32G4)
+    // for definition of USE_HAL_FDCAN_REGISTER_CALLBACKS et al... directly edit file stm32hal_driver_cfg_of_${b}_${v}.h 
+#elif defined(STM32HAL_STM32N6)
     // for definition of USE_HAL_FDCAN_REGISTER_CALLBACKS et al... directly edit file stm32hal_driver_cfg_of_${b}_${v}.h 
 #endif
 
@@ -367,6 +376,14 @@ extern "C" {
         // again stm32g4xx_hal_conf.h (see its section Register Callbacks selection)
         // st has again changed config strategy because for L4 there is not such a thing.
         #include "../src/driver/stm32g4-v122/inc/stm32g4xx_hal.h" 
+    #else
+        #error STM32HAL: the STM32HAL_DRIVER_${V} is not managed
+    #endif
+
+#elif defined(STM32HAL_STM32N6)
+
+    #if     defined(STM32HAL_DRIVER_V140)
+        #include "../src/driver/stm32n6-v140/inc/stm32n6xx_hal.h"
     #else
         #error STM32HAL: the STM32HAL_DRIVER_${V} is not managed
     #endif
