@@ -50,6 +50,8 @@ namespace embot::hw::eth {
         State state;
         Speed speed;        // meaningful only if the link is up
         Duplex duplex;      // meaningful only if the link is up
+        // 4 bytes w/out padding: so std::atomic<MAClink> is lock-free and does not need a constructor at the startup
+        uint8_t reserved {0};
 
         constexpr MAClink(State st, Speed sp, Duplex du) : state(st), speed(sp), duplex(du) {}
 

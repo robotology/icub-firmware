@@ -17,7 +17,7 @@
 #include "embot_core.h"
 #include "embot_net_eth.h"
 #include "embot_net_lwip.h"
-#include "embot_core.h"
+#include "embot_hw_eth.h"
 
 #if 0
 
@@ -36,6 +36,10 @@ namespace embot::hw::lwip {
     void checkinput();
     
     netIF *network();
+    
+    // the link which is applied now to the MAC and to lwip. any thread can call it, e.g. to print it.
+    // it is up only when the MAC is started, so when packets can go in and out
+    embot::hw::eth::MAClink link();
     
     // it may be safely used also inside: bool embot::hw::eth:;bsp::BSP::init()
     void hal_ETH_init();
