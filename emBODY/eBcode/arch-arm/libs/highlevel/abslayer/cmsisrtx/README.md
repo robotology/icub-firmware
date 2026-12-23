@@ -1,16 +1,18 @@
 # cmsisrtx
 
 CMSIS-RTX (Keil RTX5) 5.9.1 with only a few marked changes (see "Changes made to the original RTX"), built with Arm Compiler 6
-(armclang) as a library, one per core of the STM32H7 dual-core and in two flavours, **debug** and **fast**:
+(armclang) as a library, one per core of the STM32H7 dual-core plus the one of the STM32N6 and in two flavours, **debug** and **fast**:
 
 | lib | core | flavour |
 |---|---|---|
 | `lib/cmsisrtx.debug.cm4.lib` | Cortex-M4F | Event Viewer bridge on, stack check on, stack watermark on |
 | `lib/cmsisrtx.debug.cm7.lib` | Cortex-M7, double precision FPU | as above |
+| `lib/cmsisrtx.debug.cm55.lib` | Cortex-M55, FPU and MVE, secure state (STM32N6) | as above, but no Event Viewer bridge |
 | `lib/cmsisrtx.fast.cm4.lib` | Cortex-M4F | no Event Viewer bridge, no stack check, no stack watermark |
 | `lib/cmsisrtx.fast.cm7.lib` | Cortex-M7, double precision FPU | as above |
+| `lib/cmsisrtx.fast.cm55.lib` | Cortex-M55, FPU and MVE, secure state (STM32N6) | as above |
 
-The targets of `proj/cmsisrtx.uvprojx` are named `debug.cm4`, `debug.cm7`, `fast.cm4`, `fast.cm7`: each one builds `obj/<target>/cmsisrtx_<flavour>_<core>.lib` and the post-build step copies
+The targets of `proj/cmsisrtx.uvprojx` are named `debug.cm4`, `debug.cm7`, `debug.cm55`, `fast.cm4`, `fast.cm7`, `fast.cm55`: each one builds `obj/<target>/cmsisrtx_<flavour>_<core>.lib` and the post-build step copies
 it to `lib` with the final name (uVision cuts a dotted `OutputName` at the last dot, so the dots are added by the copy). The flavour is selected by the macro `CMSISRTX_FAST`, defined by the `fast.*` targets (instead of
 `CMSISRTX_EVENTVIEWER` of the `debug.*` ones): `src/extra/RTE_Components.h` undefines `CMSISRTX_EVENTVIEWER` if `CMSISRTX_FAST` is
 defined, and `cfg/RTX_Config.h` sets `OS_STACK_CHECK` and `OS_STACK_WATERMARK` to 0. Everything else is identical, so use the fast lib
@@ -20,7 +22,7 @@ No CMSIS-Pack / RTE component is used: everything needed is in this folder.
 | versions | |
 |---|---|
 | CMSIS-RTX | v5.9.1 (CMSIS-RTOS2 API 2.3.0), `src/CMSIS-RTX`, from https://github.com/ARM-software/CMSIS-RTX (docs and examples removed) |
-| CMSIS 6 | v6.4.0, `src/CMSIS_6`: only the Core headers for M4/M7, `cmsis_os2.h`, `os_tick.h`, `os_systick.c` |
+| CMSIS 6 | v6.4.0, `src/CMSIS_6`: only the Core headers for M4/M7/M55, `cmsis_os2.h`, `os_tick.h`, `os_systick.c` |
 
 ```
 cmsisrtx
@@ -29,14 +31,14 @@ cmsisrtx
 │            RTX_Config.h/.c   configuration (idle thread, error notify: weak defaults, the application can redefine them)
 │            cmsisrtx_lib.c    includes src/CMSIS-RTX/Source/rtx_lib.c (osRtxConfig, static memory, C lib mutex/libspace hooks)
 │                              and checks at compile time the constants of cmsisrtx.h against rtx_os.h
-├── lib    cmsisrtx.{debug,fast}.{cm4,cm7}.lib  (copied here by the post-build step of each target)
-├── proj   cmsisrtx.uvprojx, targets debug.cm4, debug.cm7, fast.cm4, fast.cm7
+├── lib    cmsisrtx.{debug,fast}.{cm4,cm7,cm55}.lib  (copied here by the post-build step of each target)
+├── proj   cmsisrtx.uvprojx, targets debug.cm4, debug.cm7, debug.cm55, fast.cm4, fast.cm7, fast.cm55
 └── src    CMSIS-RTX, CMSIS_6, extra (cmsisrtx_device.h, RTE_Components.h used only to build the lib, make_api.py)
 ```
 
 ## What is in the lib
 rtx_kernel, thread, delay, timer, evflags, mutex, semaphore, memory, mempool, msgqueue, system, evr (events disabled
-with `EVR_RTX_DISABLE`), `irq_armv7m.S` via the wrapper `src/extra/cmsisrtx_irq.c` (a .S file would go to armasm; the wrapper is compiled by armclang with `-x assembler-with-cpp`) (`SVC_Handler`, `PendSV_Handler`, `SysTick_Handler`), `os_systick.c` (OS Tick on SysTick).
+with `EVR_RTX_DISABLE`), `irq_armv7m.S` (`irq_armv8mml.S` for the M55) via the wrapper `src/extra/cmsisrtx_irq.c` (a .S file would go to armasm; the wrapper is compiled by armclang with `-x assembler-with-cpp`) (`SVC_Handler`, `PendSV_Handler`, `SysTick_Handler`), `os_systick.c` (OS Tick on SysTick).
 Also `cfg/RTX_Config.c` and `cfg/cmsisrtx_lib.c`. The whole lib is built with `cfg/RTX_Config.h` (`..\cfg` is the first include
 path); `src/CMSIS-RTX/Library/RTX_Config.h` of the original RTX is not used any more.
 `OS_Tick_*` of the lib are weak: the application can replace them.
@@ -85,7 +87,7 @@ Everything else (`*_OBJ_MEM`, `*_NUM`, safety, zones, watchdog, `OS_EVR_*`) is o
 ## Event Viewer (threads in Keil uVision, ITM port 31)
 
 As the old oosiit/osal did, the lib can tell the uVision *Event Viewer* which thread is running, each thread
-being named after its entry function (e.g. `tCTRL`). It is on in the `debug.*` libs (`CMSISRTX_EVENTVIEWER` is
+being named after its entry function (e.g. `tCTRL`). It is on in the `debug.cm4` and `debug.cm7` libs (`CMSISRTX_EVENTVIEWER` is
 defined by those targets) and off in the `fast.*` ones (`CMSISRTX_FAST` removes it); **rebuild the lib** after any change.
 
 - `src/CMSIS-RTX/Include/rtx_evr.h` (changed, marked `cmsisrtx/embot`): under the macro, `EvrRtxThreadCreated`,
@@ -182,7 +184,7 @@ What costs time in RTX, and what can be done about it. Nothing here is measured:
   enabled`. (LTO could work only if the application is built with LTO too; it brings almost nothing, the hot code is all inside
   the kernel files.)
 - Keep "One ELF section per function" on (the linker removes what is not used) and the software stack check (`-fstack-protector`)
-  off; build the lib for the right core (`CMSISRTX_CM4` / `CMSISRTX_CM7`, FPU on), never a generic one.
+  off; build the lib for the right core (`CMSISRTX_CM4` / `CMSISRTX_CM7` / `CMSISRTX_CM55`, FPU on), never a generic one.
 
 ### The fast libs
 `lib/cmsisrtx.fast.cm4.lib` and `lib/cmsisrtx.fast.cm7.lib` already have, imposed by the macro `CMSISRTX_FAST`: no Event Viewer bridge,
@@ -246,6 +248,19 @@ The TCMs are enabled out of reset on the STM32H7. Not measured: use the fast lib
 
 If the linker says that a region overflows: ITCM, remove `embot_os_rtos_cmsisrtx.o (+RO)` from the scatter; DTCM, reduce the size of
 the fast ram. The map file shows the content of every region.
+
+## The cm55 (STM32N6)
+
+The targets `debug.cm55` and `fast.cm55` build the same sources for the Cortex-M55 of the STM32N6. What is different:
+- the handlers are the ones of `irq_armv8mml.S`. They save the MVE registers with the lazy stacking of the FPU ones and they use
+  the stack limit registers, so an overflow of the stack of a thread gives a UsageFault also in the fast lib;
+- the kernel runs in **secure** state, as the application which the boot rom starts (Options / Target / Software Model: *Secure
+  Mode*, `-mcmse`). The application must have the same setting. A kernel for the non-secure state would need `DOMAIN_NS=1`;
+- there is no Event Viewer bridge, not even in the debug lib: uVision has the Event Viewer only for the Cortex-M3, M4 and M7, so
+  `CMSISRTX_EVENTVIEWER` is not defined and the application does not need `eventviewer.c`;
+- the project uses the device `STM32N657X0HxQ` of the pack `Keil.STM32N6xx_DFP` 1.2.2.
+
+Example: `board/stm32n6570dk/examples/os-blink`.
 
 ## Update RTX
 Copy the new RTX in `src/CMSIS-RTX` (and the needed CMSIS 6 files), re-run `python3 src/extra/make_api.py`, check that

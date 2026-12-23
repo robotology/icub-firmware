@@ -360,6 +360,23 @@ extern "C" {
     #endif
     
 
+#elif   defined(STM32HAL_BOARD_STM32N6570DK)
+
+    // it has a STM32N657xx mpu
+    #if !defined(STM32N657xx)
+    #define STM32N657xx
+    #endif  
+
+    // of family STM32N6
+    #if !defined(STM32N6)
+    #define STM32N6
+    #endif  
+
+    // of family STM32N6 but in STM32HAL_ format  
+    #if !defined(STM32HAL_STM32N6)
+    #define STM32HAL_STM32N6
+    #endif  
+
 #elif defined(STM32HAL_DUALCORE)
 
 #include "../src/define/stm32hal_define_dualcore.h"

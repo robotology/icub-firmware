@@ -44,7 +44,7 @@
 // --------------------------------------------------------------------------------------------------------------------
 
     
-#if defined(STM32HAL_STM32L4) || defined(STM32HAL_STM32H7) || defined(STM32HAL_STM32G4)
+#if defined(STM32HAL_STM32L4) || defined(STM32HAL_STM32H7) || defined(STM32HAL_STM32G4) || defined(STM32HAL_STM32N6)
 
 #if defined(__clang__) || defined(__GNUC__)
 // gcc-style inline assembly: valid for armclang (AC6), Arm Toolchain for Embedded (ATfE) and gcc.
@@ -109,6 +109,9 @@ dowaitloop
             #elif defined(STM32G4) 
             s_hl_sys_numofops1sec /= 3;
             #warning specify tuning must be verified
+            #elif defined(STM32N6)
+            // measured on the stm32n6570dk @ 600 MHz w/ code in AXISRAM and I-cache on: 3 cycles per iteration
+            s_hl_sys_numofops1sec /= 3;
             #else
             #error specify tuning             
             #endif
