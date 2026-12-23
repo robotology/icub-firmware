@@ -152,6 +152,10 @@ typedef struct
 
 extern void pwm_set_ADC_callback(pwm_ADC_callback_t *cbk);
 
+// it executes the FOC. to be called only by the handler of the software interrupt, so only w/ EMBOT_ENABLE_hw_motor_FOCinsoftirq.
+// see embot_hw_motor_focirq_amcbldc.h
+extern void pwm_onFOCsoftirq(void);
+
 // this function must be used only inside the file analog.c ..... 
 // it is called at the completion of dma transfer (both half and full). then this function may call a user defined
 // callback spefified by pwm_set_ADC_callback().

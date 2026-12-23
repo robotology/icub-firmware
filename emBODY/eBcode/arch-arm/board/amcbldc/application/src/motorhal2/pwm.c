@@ -18,6 +18,7 @@
 // API
 #include "pwm.h"
 #include "motorhal_faults.h"
+#include "embot_hw_motor_focirq_amcbldc.h"
 #endif
 
 /* Includes ***********************************************************************************************************/
@@ -456,7 +457,37 @@ static void hallStatusChange_cb(TIM_HandleTypeDef *htim)
 
 #if defined(MOTORHAL_changes)
 
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+
+static void s_pwm_processCurrents(int16_t i1, int16_t i2, int16_t i3);
+
+// what the handler of the DMA gives to the software interrupt
+static volatile int16_t s_pwm_mailbox_i1 = 0;
+static volatile int16_t s_pwm_mailbox_i2 = 0;
+static volatile int16_t s_pwm_mailbox_i3 = 0;
+
+// executed by the handler of the DMA: it must be short
 void pwmSetCurrents_cb(int16_t i1, int16_t i2, int16_t i3)
+{
+    s_pwm_mailbox_i1 = i1;
+    s_pwm_mailbox_i2 = i2;
+    s_pwm_mailbox_i3 = i3;
+    NVIC_SetPendingIRQ(embot::hw::motor::bsp::amcbldc::IRQfoc);
+}
+
+// executed by the software interrupt: conversion of the currents and then the callback, so the FOC
+void pwm_onFOCsoftirq(void)
+{
+    const int16_t i1 = s_pwm_mailbox_i1;
+    const int16_t i2 = s_pwm_mailbox_i2;
+    const int16_t i3 = s_pwm_mailbox_i3;
+    s_pwm_processCurrents(i1, i2, i3);
+}
+
+static void s_pwm_processCurrents(int16_t i1, int16_t i2, int16_t i3)
+#else
+void pwmSetCurrents_cb(int16_t i1, int16_t i2, int16_t i3)
+#endif
 {   
     static pwm_Currents_t currents = {0};
     // as soon as possible: copy the currents (must be converted from raw as i1, i2, i3 come from ADC)

@@ -44,7 +44,13 @@ __initial_sp
 ;   <o>  Heap Size (in Bytes) <0x0-0xFFFFFFFF:8>
 ; </h>
 
+;  AMCBLDC_CCMCODE is defined (Options for Target, Asm, Define) by the targets that run code from the CCM SRAM: they have
+;  32k less of RAM for the data, so also the heap is smaller
+                IF      :DEF:AMCBLDC_CCMCODE
+Heap_Size      EQU     0x10000
+                ELSE
 Heap_Size      EQU     0x18000
+                ENDIF
 
                 AREA    HEAP, NOINIT, READWRITE, ALIGN=3
 __heap_base
@@ -196,6 +202,13 @@ Reset_Handler    PROC
 
                  LDR     R0, =SystemInit
                  BLX     R0
+; SCB->VTOR = __Vectors. we do it before __main because cmsisrtx executes a SVC inside the init of the C library, and w/out it
+; the handler would be the one of the bootloader, which jumps to the application w/out changing VTOR
+                 LDR     R0, =0xE000ED08
+                 LDR     R1, =__Vectors
+                 STR     R1, [R0]
+                 DSB
+                 ISB
                  LDR     R0, =__main
                  BX      R0
                  ENDP

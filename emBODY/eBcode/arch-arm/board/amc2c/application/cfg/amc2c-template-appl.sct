@@ -6,7 +6,9 @@ LR_IROM1 0x08100000 0x00100000  {    ; load region size_region
    *(InRoot$$Sections)
    .ANY (+RO)
   }
-  RW_IRAM1 0x10000000 0x00048000{  ; RW data
+  ; SRAM1 + SRAM2 (256k), less the 64 bytes on top (@ 0x1003FFC0) kept for the IPC.
+  ; SRAM3 (0x10040000, 32k) must not be used: the CM7 sees it @ 0x30040000 and keeps in there descriptors and buffers of the ETH
+  RW_IRAM1 0x10000000 0x0003FFC0{  ; RW data
    .ANY (+RW +ZI)
   }
 }

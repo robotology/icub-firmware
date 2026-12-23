@@ -40,6 +40,8 @@ using namespace embot::hw::bsp::amcbldc;
 
 // mdb components
 #include "AMC_BLDC.h"
+// it defines EMBOT_ENABLE_hw_motor_FOCinsoftirq
+#include "embot_hw_motor_focirq_amcbldc.h"
 
 // it tells if ADC1 is updated by the control tick: MOTORHALCONFIG_ADC1_UPDATED_BY_TICK
 #include "motorhal_config.h"
@@ -523,6 +525,8 @@ bool embot::app::board::amcbldc::theMBD::Impl::tick(const std::vector<embot::app
 }
 
 
+// it stays in flash unless the scatter file places section .text.embot_fastcode in RAM
+__attribute__((section(".text.embot_fastcode")))
 void embot::app::board::amcbldc::theMBD::Impl::onCurrents_FOC_innerloop(void *owner, const embot::hw::motor::Currents * const currents)
 {
     Impl * impl = reinterpret_cast<Impl*>(owner);
@@ -542,6 +546,12 @@ void embot::app::board::amcbldc::theMBD::Impl::onCurrents_FOC_innerloop(void *ow
     
     // remember to manage impl->EXTFAULTisPRESSED ............
 
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+    // the handlers of the timers of hall sensors and encoder can interrupt the FOC: we read coherent values w/ the interrupts disabled
+    const uint32_t primask {__get_PRIMASK()};
+    __disable_irq();
+#endif
+
     // retrieve the current value of the Hall sensors 
     embot::hw::motor::gethallstatus(embot::hw::MOTOR::one, AMC_BLDC_U.SensorsData_p.motorsensors.hallABC);
     
@@ -549,6 +559,10 @@ void embot::app::board::amcbldc::theMBD::Impl::onCurrents_FOC_innerloop(void *ow
     embot::hw::motor::Position electricalAngle {0};
     embot::hw::motor::getencoder(embot::hw::MOTOR::one, electricalAngle); 
     
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+    __set_PRIMASK(primask);
+#endif
+
 
     static int32_T position {0};
     static int32_T electricalAngleOld = static_cast<int32_T>(electricalAngle);

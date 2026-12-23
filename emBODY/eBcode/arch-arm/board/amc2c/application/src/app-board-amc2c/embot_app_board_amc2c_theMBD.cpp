@@ -43,6 +43,8 @@
 // mdb components
 #include "AMC_BLDC.h"
 
+#include "embot_hw_motor_focirq_amc2c.h"
+
 // --------------------------------------------------------------------------------------------------------------------
 // - defines
 // --------------------------------------------------------------------------------------------------------------------
@@ -428,6 +430,8 @@ void embot::app::board::amc2c::theMBD::Impl::onEXTFAULTpressedreleased(void *own
 }
 
 // Called every 1 ms
+// it stays in flash unless the scatter file places section .text.embot_tickcode in RAM. noinline: it must keep its section
+__attribute__((noinline, section(".text.embot_tickcode")))
 bool embot::app::board::amc2c::theMBD::Impl::tick(const std::vector<embot::app::bldc::MSG> &inputmessages, std::vector<embot::app::bldc::MSG> &outputmessages)
 {     
 #if defined(COMM_BUS_LOCKED_AT_FIRST_MC_RECEPTION)
@@ -568,6 +572,8 @@ dbgFOCvalues dbgFOC {};
 
 #endif
 
+// it stays in flash unless the scatter file places section .text.embot_fastcode in RAM
+__attribute__((section(".text.embot_fastcode")))
 void embot::app::board::amc2c::theMBD::Impl::onCurrents_FOC_innerloop(void *owner, const embot::hw::motor::Currents * const currents)
 {
     Impl * impl = reinterpret_cast<Impl*>(owner);
@@ -584,6 +590,13 @@ void embot::app::board::amc2c::theMBD::Impl::onCurrents_FOC_innerloop(void *owne
     
     // remember to manage impl->EXTFAULTisPRESSED ............
 
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+    // the handlers of the timers of hall sensors and encoder can interrupt the FOC: we mask them, so that we read coherent values
+    const uint32_t basepri {__get_BASEPRI()};
+    __set_BASEPRI(embot::hw::motor::bsp::amc2c::IRQpriority << (8U - __NVIC_PRIO_BITS));
+    __ISB();
+#endif
+
     // retrieve the current value of the Hall sensors
     uint8_t hall {0};    
     embot::hw::motor::gethallstatus(embot::hw::MOTOR::one, hall);
@@ -593,6 +606,9 @@ void embot::app::board::amc2c::theMBD::Impl::onCurrents_FOC_innerloop(void *owne
     embot::hw::motor::Position electricalAngle {0};
     embot::hw::motor::getencoder(embot::hw::MOTOR::one, electricalAngle); 
     
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+    __set_BASEPRI(basepri);
+#endif
 
     static int32_T position {0};
     static int32_T electricalAngleOld = static_cast<int32_T>(electricalAngle);
