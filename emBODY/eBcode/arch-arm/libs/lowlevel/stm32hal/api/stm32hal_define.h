@@ -375,6 +375,7 @@ extern "C" {
     // of family STM32N6 but in STM32HAL_ format  
     #if !defined(STM32HAL_STM32N6)
     #define STM32HAL_STM32N6
+    #define STM32HAL_STM32_FAMILY "STM32N6"
     #endif  
 
 #elif defined(STM32HAL_DUALCORE)

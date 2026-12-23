@@ -46,12 +46,18 @@ it must include the lwip/ header ....
 #include "embot_hw_eth.h"
 #include "embot_hw_eth_bsp.h"
 
+#include <atomic>
+#include <string_view>
+
 // --------------------------------------------------------------------------------------------------------------------
 // - some checks
 // --------------------------------------------------------------------------------------------------------------------
 
-static_assert(std::string_view(STM32HAL_STM32_FAMILY) == std::string_view("STM32H7"), "must be an STM32H7 board");
-static_assert((STM32HAL_DRIVER_VERSION >= 0x1B5), "the stm32 hal must be 0x1B5 or higher");
+constexpr bool isH7 {std::string_view(STM32HAL_STM32_FAMILY) == std::string_view("STM32H7")};
+constexpr bool isN6 {std::string_view(STM32HAL_STM32_FAMILY) == std::string_view("STM32N6")};
+static_assert(isH7 || isN6, "must be an STM32H7 or an STM32N6 board");
+static_assert((false == isH7) || (STM32HAL_DRIVER_VERSION >= 0x1B5), "the stm32 hal of the STM32H7 must be 0x1B5 or higher");
+static_assert((false == isN6) || (STM32HAL_DRIVER_VERSION >= 0x140), "the stm32 hal of the STM32N6 must be 0x140 or higher");
 static_assert((LWIP_VERSION >= 0x020201ff), "the lwip must be 2.2.1.255 or higher");
 static_assert(std::string_view(LWIP_VERSION_STRING) == std::string_view("2.2.1"), "lwip version must be exactly 2.2.1");
 
@@ -67,8 +73,22 @@ static_assert(std::string_view(LWIP_VERSION_STRING) == std::string_view("2.2.1")
 // declaration part that could end un in a ethram.h file if we wanted
 //
 
-constexpr size_t ETH_RX_BUFFER_SIZE {1524};                 // so that can accomodate .
-constexpr size_t ETH_RX_BUFFER_CNT {2*ETH_RX_DESC_CNT};     // the rx descr cnt is typically 4 but can be increased in stm32hal
+// the DMA of the ETH has more channels in some families: the STM32N6 has two for rx and two for tx, the STM32H7 has only one.
+// each channel has its own descriptors. we use only channel 0, but the hal starts all of them
+#if defined(ETH_DMA_RX_CH_CNT)
+constexpr size_t numofRXchannels {ETH_DMA_RX_CH_CNT};
+constexpr size_t numofTXchannels {ETH_DMA_TX_CH_CNT};
+#else
+constexpr size_t numofRXchannels {1};
+constexpr size_t numofTXchannels {1};
+#endif
+
+// it must accommodate the biggest frame (1518 bytes on the wire) and be a multiple of the bus of the DMA: 4 bytes in the STM32H7, 
+// 8 bytes in the STM32N6
+constexpr size_t ETH_RX_BUFFER_SIZE {isN6 ? 1536 : 1524};
+// every rx channel keeps ETH_RX_DESC_CNT buffers inside its descriptors, and other ETH_RX_DESC_CNT are for the packets which lwip is using.
+// the rx descr cnt is typically 4 but can be increased in stm32hal
+constexpr size_t ETH_RX_BUFFER_CNT {(numofRXchannels + 1)*ETH_RX_DESC_CNT};
 
 /* Private macro -------------------------------------------------------------*/
 /* Private variables ---------------------------------------------------------*/
@@ -100,7 +120,7 @@ typedef struct
   struct pbuf_custom pbuf_custom;
   uint8_t buff[(ETH_RX_BUFFER_SIZE + 31) & ~31] __ALIGNED(32);
 } RxBuff_t;
-// ETH_RX_BUFFER_SIZE = 1524 accommodates the biggest frame (1518 on the wire): buff is 1536 bytes and sizeof(RxBuff_t) is 1568
+// w/ both values of ETH_RX_BUFFER_SIZE buff is 1536 bytes and sizeof(RxBuff_t) is 1568
     
 
 #if defined ( __ICCARM__ ) /*!< IAR Compiler */
@@ -118,8 +138,9 @@ __attribute__((section(".TxDescripSection"))) ETH_DMADescTypeDef  DMATxDscrTab[E
 
 #elif (defined ( __GNUC__ ) || defined ( __ARMCC_VERSION )) /* GNU Compiler */
 
-__attribute__((section(".RxDescripSection"))) extern ETH_DMADescTypeDef DMARxDscrTab[ETH_RX_DESC_CNT]; /* Ethernet Rx DMA Descriptors */
-__attribute__((section(".TxDescripSection"))) extern ETH_DMADescTypeDef DMATxDscrTab[ETH_TX_DESC_CNT];   /* Ethernet Tx DMA Descriptors */
+// the descriptors of channel i start at [i*ETH_RX_DESC_CNT] and [i*ETH_TX_DESC_CNT]
+__attribute__((section(".RxDescripSection"))) extern ETH_DMADescTypeDef DMARxDscrTab[numofRXchannels*ETH_RX_DESC_CNT]; /* Ethernet Rx DMA Descriptors */
+__attribute__((section(".TxDescripSection"))) extern ETH_DMADescTypeDef DMATxDscrTab[numofTXchannels*ETH_TX_DESC_CNT];   /* Ethernet Tx DMA Descriptors */
 
 #endif
 
@@ -158,12 +179,12 @@ __attribute__((section(".TxDescripSection"))) ETH_DMADescTypeDef  DMATxDscrTab[E
 
 #elif (defined ( __GNUC__ ) || defined ( __ARMCC_VERSION )) /* GNU Compiler */
 
-__attribute__((section(".RxDescripSection"))) ETH_DMADescTypeDef DMARxDscrTab[ETH_RX_DESC_CNT]; /* Ethernet Rx DMA Descriptors */
-__attribute__((section(".TxDescripSection"))) ETH_DMADescTypeDef DMATxDscrTab[ETH_TX_DESC_CNT];   /* Ethernet Tx DMA Descriptors */
+__attribute__((section(".RxDescripSection"))) ETH_DMADescTypeDef DMARxDscrTab[numofRXchannels*ETH_RX_DESC_CNT]; /* Ethernet Rx DMA Descriptors */
+__attribute__((section(".TxDescripSection"))) ETH_DMADescTypeDef DMATxDscrTab[numofTXchannels*ETH_TX_DESC_CNT];   /* Ethernet Tx DMA Descriptors */
 
 #endif
 
-// sizeof(ETH_DMADescTypeDef) = 24, 24*ETH_RX_DESC_CNT = 24*4 = 96. 
+// sizeof(ETH_DMADescTypeDef) = 24, 24*ETH_RX_DESC_CNT = 24*4 = 96: so a table is 96 bytes for the STM32H7 and 192 for the STM32N6
 
 /* Memory Pool Declaration */
 LWIP_MEMPOOL_DECLARE(RX_POOL, ETH_RX_BUFFER_CNT, sizeof(RxBuff_t), "Zero-copy RX PBUF pool");
@@ -189,7 +210,22 @@ namespace embot::hw::lwip::data {
     RxAllocStatus rxallocstatus {RxAllocStatus::OK};            
     netIF gnetif {};         
     embot::core::Callback onRXethframe {}; 
+    
+    // what is applied now to the MAC and to lwip. at first the MAC is not started, so: down.
+    // written only by ethernet_link_check_state(), so by the thread of theIPservice. atomic because link() can be called by any thread
+    std::atomic<embot::hw::eth::MAClink> appliedlink 
+    { 
+        embot::hw::eth::MAClink(embot::hw::eth::MAClink::State::down, embot::hw::eth::Speed::Mbps100, embot::hw::eth::Duplex::full) 
+    };
+    static_assert(std::atomic<embot::hw::eth::MAClink>::is_always_lock_free, "MAClink must be small enough");
                    
+}
+
+
+namespace embot::hw::lwip {
+    
+    void ethernetif_input(struct netif *netif);
+    
 }
 
 
@@ -232,6 +268,16 @@ namespace embot::hw::lwip::stm32 {
         }
     }
     
+    // the peripheral: its name depends on the family
+    ETH_TypeDef * instance()
+    {
+#if defined(STM32HAL_STM32N6)
+        return ETH1;
+#else
+        return ETH;
+#endif
+    }
+    
     HAL_StatusTypeDef ETH_Init()
     { 
         static bool initted {false};
@@ -249,11 +295,22 @@ namespace embot::hw::lwip::stm32 {
         
         // EthHandle.Init.MACAddr is a pointer to a static arry of 6 bytes, ordered w/ the oui0 in lsb
         // so, 00:1A:2B:3C:4D:5E is inside a arry[6] = {0x00, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E}
-        pEthHandle()->Instance = ETH;
+        pEthHandle()->Instance = instance();
         pEthHandle()->Init.MACAddr = embot::hw::lwip::data::ipConfig.macaddr.v;
         pEthHandle()->Init.MediaInterface = mediainterface;
+#if defined(ETH_DMA_RX_CH_CNT)
+        for(size_t ch=0; ch<numofRXchannels; ch++)
+        {
+            pEthHandle()->Init.RxDesc[ch] = &DMARxDscrTab[ch*ETH_RX_DESC_CNT];
+        }
+        for(size_t ch=0; ch<numofTXchannels; ch++)
+        {
+            pEthHandle()->Init.TxDesc[ch] = &DMATxDscrTab[ch*ETH_TX_DESC_CNT];
+        }
+#else
         pEthHandle()->Init.RxDesc = DMARxDscrTab;
         pEthHandle()->Init.TxDesc = DMATxDscrTab;
+#endif
         pEthHandle()->Init.RxBuffLen = ETH_RX_BUFFER_SIZE;
         
         // configure ethernet peripheral (GPIOs, clocks, MAC, DMA)
@@ -271,9 +328,7 @@ namespace embot::hw::lwip::stm32 {
     {
         using embot::hw::eth::MAClink;
         
-        // what is applied now. at first the MAC is not started, so: down
-        static MAClink applied (MAClink::State::down, embot::hw::eth::Speed::Mbps100, embot::hw::eth::Duplex::full);
-        
+        MAClink applied {data::appliedlink.load()};
         const MAClink link {embot::hw::eth::bsp::getBSP().maclink(embot::hw::EtH::one)};
         
         if(link == applied)
@@ -284,8 +339,12 @@ namespace embot::hw::lwip::stm32 {
         if(applied.isup())
         {   // the link was lost, or it has a new speed / duplex: the MAC must be stopped before it can be configured
             netif_set_link_down(netif);
+            // the frames already received must be read before the stop: the start gives all the descriptors back to the DMA, which
+            // goes on from where it was. w/ unread frames the hal would look at the wrong descriptor and give the next frames late
+            embot::hw::lwip::ethernetif_input(netif);
             HAL_ETH_Stop_IT(pEthHandle());
             applied.state = MAClink::State::down;
+            data::appliedlink.store(applied);
         }
         
         uint32_t speed {ETH_SPEED_100M};
@@ -298,6 +357,10 @@ namespace embot::hw::lwip::stm32 {
         HAL_ETH_GetMACConfig(pEthHandle(), &MACConf);
         MACConf.DuplexMode = (embot::hw::eth::Duplex::full == link.duplex) ? ETH_FULLDUPLEX_MODE : ETH_HALFDUPLEX_MODE;
         MACConf.Speed = speed;
+#if defined(ETH_SPEED_1000M)
+        // ETH_SPEED_1000M and ETH_SPEED_10M have the same value: it is this bit that tells 1000 Mbps (reset) from 10 / 100 Mbps (set) 
+        MACConf.PortSelect = (embot::hw::eth::Speed::Mbps1000 == link.speed) ? DISABLE : ENABLE;
+#endif
         HAL_ETH_SetMACConfig(pEthHandle(), &MACConf);
         
         if(HAL_OK != HAL_ETH_Start_IT(pEthHandle()))
@@ -305,7 +368,7 @@ namespace embot::hw::lwip::stm32 {
             return;
         }
         
-        applied = link;
+        data::appliedlink.store(link);
         netif_set_up(netif);
         netif_set_link_up(netif);   // the MAC is started, so lwip can send its gratuitous ARP
     }      
@@ -639,6 +702,8 @@ extern "C"
         #if defined(CORE_CM7)
             /* Invalidate data cache because Rx DMA's writing to physical memory makes it stale. */
             //  SCB_InvalidateDCache_by_Addr((uint32_t *)buff, Length);
+        #elif defined(STM32HAL_STM32N6)
+            // the bsp keeps the D-cache off: nothing to invalidate
         #else
             #warning removed cache invalidate
         #endif
@@ -665,7 +730,12 @@ extern "C"
 {
     void HAL_ETH_ErrorCallback(ETH_HandleTypeDef *heth)
     {
-        if ((HAL_ETH_GetDMAError(heth) & ETH_DMACSR_RBU) == ETH_DMACSR_RBU)
+#if defined(STM32HAL_STM32N6)
+        constexpr uint32_t rxbufferunavailable {ETH_DMACxSR_RBU};
+#else
+        constexpr uint32_t rxbufferunavailable {ETH_DMACSR_RBU};
+#endif
+        if ((HAL_ETH_GetDMAError(heth) & rxbufferunavailable) == rxbufferunavailable)
         {
             embot::hw::lwip::data::onRXethframe.execute();
         }
@@ -674,6 +744,12 @@ extern "C"
 
 extern "C"
 {
+#if defined(STM32HAL_STM32N6)
+    void ETH1_IRQHandler(void)
+    {
+        HAL_ETH_IRQHandler(embot::hw::lwip::stm32::pEthHandle());
+    }
+#else
     void ETH_IRQHandler(void)
     {
         HAL_ETH_IRQHandler(embot::hw::lwip::stm32::pEthHandle());
@@ -683,6 +759,7 @@ extern "C"
     {
         HAL_ETH_IRQHandler(embot::hw::lwip::stm32::pEthHandle());
     }        
+#endif
 }
 
 
@@ -715,6 +792,11 @@ namespace embot::hw::lwip {
     netIF *network()
     {
         return &data::gnetif; 
+    }
+    
+    embot::hw::eth::MAClink link()
+    {
+        return data::appliedlink.load();
     }
     
     
