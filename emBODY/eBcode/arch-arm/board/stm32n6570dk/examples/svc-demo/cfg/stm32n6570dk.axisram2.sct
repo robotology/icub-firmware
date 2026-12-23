@@ -1,0 +1,50 @@
+
+; this scatter file is for an application of the stm32n6570dk which the debugger loads in RAM (the board is in development boot)
+; and which uses the ethernet. It uses the AXISRAM2, 1 MB @ 0x34100000 (secure address), as the FSBL examples of STM32CubeN6 do:
+;
+; - code and constants: 0x34180400 for a size of 255k. the first 1k of the 256k is for the header that the boot rom wants
+;                       when the same image is stored in the external flash. the vector table is at the start
+;
+; - data:               0x341C0000 for a size of 236k less 256 bytes. it has also stack and heap (see the startup file)
+;
+; - not initialised:    0x341FAF00 for a size of 256 bytes. the startup does not clear it and the debugger does not load it, so
+;                       it keeps its values when the application is started again without a power cycle. it has the record of the 
+;                       fatal of embot::svc::theReporter
+;
+; - ethernet:           0x341FB000 for a size of 20k. it is what the DMA of ETH1 shares with the cpu (see embot_hw_lwip.cpp). it is in
+;                       regions of its own, so that they can become not cacheable w/ the MPU if one day the D-cache is on:
+;                       - descriptors: 2 channels * 4 descriptors * 24 bytes = 192 bytes for rx and the same for tx
+;                       - pool of the rx buffers: 12 * 1568 = 18816 bytes
+
+LR_IROM1 0x34180400 0x0003FC00  {    ; load region size_region
+
+  ER_IROM1 0x34180400 0x0003FC00  {  ; load address = execution address
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+   .ANY (+XO)
+  }
+
+  RW_IRAM1 0x341C0000 0x0003AF00 {
+   .ANY (+RW +ZI)
+  }
+
+  RW_NOINIT 0x341FAF00 UNINIT 0x00000100 {
+   *(.bss.noinit)
+  }
+
+  RW_ETH_RXDESC 0x341FB000 0x00000100 {
+   *(.RxDescripSection)
+  }
+
+  RW_ETH_TXDESC 0x341FB100 0x00000100 {
+   *(.TxDescripSection)
+  }
+
+  RW_ETH_RXPOOL 0x341FB200 0x00004E00 {
+   *(.Rx_PoolSection)
+  }
+
+}
+
+
