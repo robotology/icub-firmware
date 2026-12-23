@@ -1,0 +1,42 @@
+; amcbldc (STM32G474): application w/ the code of the FOC in the CCM SRAM.
+; it is amcbldc-application.sct w/ these differences:
+;
+; - RX_CCM @ 0x10000000, 32k: code which runs from the CCM SRAM. it is loaded in flash and copied here by the scatter loading,
+;   before main(). the CCM is reached by the I-bus and by the D-bus of the core w/ no wait states, while the flash @ 168 MHz has 4
+;   of them, hidden only when the code is in the small cache of the ART.
+; - the 32k of the CCM are also visible @ 0x20018000, just after SRAM1 (80k) and SRAM2 (16k), and amcbldc-application.sct uses them for
+;   the data. here they are code, so the RAM for the data is 96k - 0x20: the startup must have a smaller heap (AMCBLDC_CCMCODE).
+;
+; what goes in RX_CCM:
+; - .text.embot_fastcode, .rodata.embot_fastcode: see embot/app/bldc/embot_app_bldc_fastcode.h
+; - the functions of the HAL called by the interrupt of the FOC
+; - the functions of the C library used by the FOC. where a name does not match the linker gives only warning L6314W
+;
+; check it in the map file: section "Execution Region RX_CCM".
+
+LR_IROM1 0x08020000 0x0005F000  {    ; load region size_region
+  ER_IROM1 0x08020000 0x0005F000  {  ; load address = execution address
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+  }
+  RX_CCM 0x10000000 0x00008000  {  ; code in CCM SRAM
+   *(.text.embot_fastcode)
+   *(.rodata.embot_fastcode)
+   *(.text.HAL_DMA_IRQHandler)
+   *(.text.ADC_DMAConvCplt)
+   *(.text.ADC_DMAHalfConvCplt)
+   sinf.o (+RO)
+   cosf.o (+RO)
+   rredf.o (+RO)
+   fmodf.o (+RO)
+   floorf.o (+RO)
+   funder.o (+RO)
+   rt_memcpy*.o (+RO)
+   rt_memclr*.o (+RO)
+  }
+  RW_IRAM1 0x20000020 0x00017FE0  {  ; RW data: SRAM1 + SRAM2, w/ a hole of 0x20 at the start
+   .ANY (+RW +ZI)
+  }
+}
+

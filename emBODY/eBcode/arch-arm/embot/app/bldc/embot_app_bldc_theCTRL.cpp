@@ -31,6 +31,9 @@
 // - defines
 // --------------------------------------------------------------------------------------------------------------------
 
+// tCTRL is a PeriodicThread: the RTOS wakes it up at every tCTRL_period w/out any timer, so it has less overhead and no drift.
+// in the past it was an EventThread which received an event from an embot::os::Timer at every period.
+
 
 // --------------------------------------------------------------------------------------------------------------------
 // - pimpl: private implementation (see scott meyers: item 22 of effective modern c++, item 31 of effective c++
@@ -55,7 +58,6 @@ struct embot::app::bldc::theCTRL::Impl
 //    static constexpr embot::os::Event evt_CTRL_TXcanframes { embot::core::binary::mask::pos2mask<embot::os::Event>(1) };
          
     
-    static constexpr embot::core::relTime _tCTRL_timeout {50*embot::core::time1millisec};
     
     embot::app::application::dummyCANagentCORE _dummycanagentcore {};
     embot::app::bldc::dummyCOMM _dummycomm {};
@@ -66,8 +68,7 @@ struct embot::app::bldc::theCTRL::Impl
 //    embot::hw::CAN _tCTRLcanbus {embot::hw::CAN::none};
 //    embot::prot::can::Address _tCTRLcanaddress {1};
         
-    embot::os::EventThread *_t_CTRL {nullptr};
-    embot::os::Timer * _tCTRL_tickTimer {nullptr};
+    embot::os::PeriodicThread *_t_CTRL {nullptr};
       
     Config _config {};
     bool _initted {false};
@@ -78,6 +79,7 @@ struct embot::app::bldc::theCTRL::Impl
     // for the thread tCTRL and the embot::hw::can driver
     static void tCTRL_Startup(embot::os::Thread *t, void *param);
     static void tCTRL_OnEvent(embot::os::Thread *t, embot::os::EventMask eventmask, void *param);      
+    static void tCTRL_OnPeriod(embot::os::Thread *t, void *param);
     static void alertonrxframe(void *arg);      
     
     // the initialization code
@@ -124,16 +126,16 @@ bool embot::app::bldc::theCTRL::Impl::initialise(const Config config)
 //    _tCTRLcanaddress = _config.canagentcore->address();      
     
 
-    // the tCOMM    
-    embot::os::EventThread::Config tCTRL_cfg 
+    // the tCTRL
+    embot::os::PeriodicThread::Config tCTRL_cfg 
     {
         _config.tCTRL_stacksize, _config.priority,
         tCTRL_Startup, this,
-        _tCTRL_timeout,
-        tCTRL_OnEvent,
+        _config.tCTRL_period,
+        tCTRL_OnPeriod,
         "tCTRL"
     };   
-    _t_CTRL = new embot::os::EventThread;
+    _t_CTRL = new embot::os::PeriodicThread;
                  
 
     // and now ... start the tCTRL   
@@ -152,12 +154,6 @@ void embot::app::bldc::theCTRL::Impl::tCTRL_Startup(embot::os::Thread *t, void *
     impl->_tCTRLoutframes.reserve(tCTRLmaxOUTcanframes); 
     impl->_tCTRLinpframes.reserve(tCTRLmaxINPcanframes);    
     
-    // start a timer which ticks the thread tCTRL
-    impl->_tCTRL_tickTimer = new embot::os::Timer;
-    embot::os::Action act(embot::os::EventToThread(evt_CTRL_tick, t));
-    embot::os::Timer::Config cfg{impl->_config.tCTRL_period, act, embot::os::Timer::Mode::forever, 0};
-    impl->_tCTRL_tickTimer->start(cfg);   
-
     if(nullptr != impl->_config.onstartup)
     {
         impl->_config.onstartup(impl->_config.canagentcore->address());
@@ -168,6 +164,12 @@ void embot::app::bldc::theCTRL::Impl::tCTRL_OnTimeout(embot::os::Thread *t, void
 {
     
 }    
+
+void embot::app::bldc::theCTRL::Impl::tCTRL_OnPeriod(embot::os::Thread *t, void *param)
+{
+    // the period of the PeriodicThread is the tick
+    tCTRL_OnEvent(t, evt_CTRL_tick, param);
+}
 
 void embot::app::bldc::theCTRL::Impl::tCTRL_OnEvent(embot::os::Thread *t, embot::os::EventMask eventmask, void *param)
 {

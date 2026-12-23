@@ -1,0 +1,70 @@
+; amc2c (CM4 of the STM32H745): application w/ the code of the FOC, of the RTOS and of the 1 ms control in SRAM2.
+; it is amc2c-template-appl.sct w/ these differences:
+;
+; - RX_SRAM2 @ 0x1002C000, 80k - 64: code which runs from the top of SRAM2. it is loaded in flash and copied here by the scatter
+;   loading, before main(). the last 64 bytes (@ 0x1003FFC0) are left free: they are the hole kept for the IPC.
+; - RW_STACK @ 0x10000000: the main stack, used by all the interrupts, is in SRAM1. so the FOC fetches the code from SRAM2 and reads and
+;   writes its stack and its variables in SRAM1: two memories, no contention between I-bus and D-bus.
+; - RW_IRAM1 stops @ 0x1002C000: 172k for data and heap. SRAM3 (0x10040000, 32k) is not used any more: the CM7 keeps in there (0x30040000) the
+;   descriptors and the buffers of the ETH.
+;
+; memories: SRAM1 0x10000000 128k, SRAM2 0x10020000 128k, SRAM3 0x10040000 32k. the CM7 sees them @ 0x30000000.
+;
+; what goes in RX_SRAM2:
+; - .text.embot_fastcode, .rodata.embot_fastcode: see embot/app/bldc/embot_app_bldc_fastcode.h
+; - .text.embot_tickcode: theMBD::Impl::tick(). w/ amc2c-template-appl.sct it stays in flash
+; - .rodata..Lswitch.table*: the look up tables made by the compiler. the reads of data in flash do not use the cache
+; - the functions of the HAL called by the interrupt of the FOC
+; - the functions of the C library used by the FOC and by the 1 ms control (it also uses some math in double). where a name does not match the linker gives only warning L6314W
+; - all the code of the lib cmsisrtx: kernel and handlers of SVC, PendSV, SysTick
+;
+; check it in the map file: section "Execution Region RX_SRAM2".
+
+LR_IROM1 0x08100000 0x00100000  {    ; load region size_region
+  ER_IROM1 0x08100000 0x00100000  {  ; load address = execution address
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+  }
+  RX_SRAM2 0x1002C000 0x00013FC0  {  ; code in SRAM2
+   *(.text.embot_fastcode)
+   *(.rodata.embot_fastcode)
+   *(.text.embot_tickcode)
+   *(.rodata..Lswitch.table*)
+   *(.text.HAL_DMA_IRQHandler)
+   *(.text.ADC_DMAConvCplt)
+   *(.text.ADC_DMAHalfConvCplt)
+   *(.text.HAL_GPIO_ReadPin)
+   sinf.o (+RO)
+   cosf.o (+RO)
+   rredf.o (+RO)
+   fmodf.o (+RO)
+   floorf.o (+RO)
+   funder.o (+RO)
+   rt_memcpy*.o (+RO)
+   rt_memclr*.o (+RO)
+   roundf.o (+RO)
+   ceilf.o (+RO)
+   ceil.o (+RO)
+   floor.o (+RO)
+   daddsub*.o (+RO)
+   dmul.o (+RO)
+   ddiv.o (+RO)
+   dfix*.o (+RO)
+   dflt*.o (+RO)
+   dcmp*.o (+RO)
+   d?eqf.o (+RO)
+   drleqf.o (+RO)
+   dnaninf.o (+RO)
+   f2d.o (+RO)
+   d2f.o (+RO)
+   *cmsisrtx.*.cm4.lib (+RO)
+  }
+  RW_STACK 0x10000000 0x00001000  {  ; main stack: Stack_Size of the startup
+   *.o (STACK)
+  }
+  RW_IRAM1 0x10001000 0x0002B000  {  ; RW data
+   .ANY (+RW +ZI)
+  }
+}
+

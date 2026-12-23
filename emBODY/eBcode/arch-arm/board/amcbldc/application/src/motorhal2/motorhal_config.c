@@ -49,6 +49,29 @@ void ledSet(uint32_t led, uint32_t v) {}
 
 #include "stm32hal.h"
 
+#include "embot_hw_motor_focirq_amcbldc.h"
+
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+
+#include "pwm.h"
+
+// it is the handler of embot::hw::motor::bsp::amcbldc::IRQfoc. keep them aligned
+static_assert(FMAC_IRQn == embot::hw::motor::bsp::amcbldc::IRQfoc, "the handler of the FOC is not the one of IRQfoc");
+
+/**
+  * @brief This function handles the software interrupt which executes the FOC.
+  */
+// extern "C" is required: without it the linker keeps the [WEAK] handler of the startup file
+extern "C" __attribute__((section(".text.embot_fastcode")))
+void FMAC_IRQHandler(void)
+{
+
+  pwm_onFOCsoftirq();
+
+}
+
+#endif
+
 /**
   * @brief This function handles DMA1 channel1 global interrupt.
   */
@@ -66,6 +89,8 @@ void DMA1_Channel1_IRQHandler(void)
 /**
   * @brief This function handles DMA1 channel2 global interrupt.
   */
+// it stays in flash unless the scatter file places section .text.embot_fastcode in RAM
+__attribute__((section(".text.embot_fastcode")))
 void DMA1_Channel2_IRQHandler(void)
 {
   /* USER CODE BEGIN DMA1_Channel2_IRQn 0 */

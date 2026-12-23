@@ -48,6 +48,7 @@ using namespace embot::core::binary;
 
 #include "embot_hw_motor_bsp.h"
 #include "motorhal_config.h"
+#include "embot_hw_motor_focirq_amc2c.h"
 
 
 #if !defined(EMBOT_ENABLE_hw_motor)
@@ -341,6 +342,12 @@ namespace embot::hw::motor::bsp::amc2c {
         /* DMA2_Stream0_IRQn interrupt configuration */
         HAL_NVIC_SetPriority(DMA2_Stream0_IRQn, 5, 0);
         HAL_NVIC_EnableIRQ(DMA2_Stream0_IRQn);
+        
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+        /* the software interrupt which executes the FOC */
+        HAL_NVIC_SetPriority(IRQfoc, IRQfocpriority, 0);
+        HAL_NVIC_EnableIRQ(IRQfoc);
+#endif
         
         /* DMA1_Stream4_IRQn interrupt configuration */
         HAL_NVIC_SetPriority(DMA1_Stream4_IRQn, 5, 0);
@@ -1103,9 +1110,13 @@ extern "C" {
     }   
 
     // DMA2 stream0 global interrupt
+    // it stays in flash unless the scatter file places section .text.embot_fastcode in RAM
+    __attribute__((section(".text.embot_fastcode")))
     void DMA2_Stream0_IRQHandler(void)
     {
+
         HAL_DMA_IRQHandler(&embot::hw::motor::bsp::amc2c::hdma_adc1);
+
     }
 
 #if defined(EMBOT_ENABLE_hw_analog_ish)      

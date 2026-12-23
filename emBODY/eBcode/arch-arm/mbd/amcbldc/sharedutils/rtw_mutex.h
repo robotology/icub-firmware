@@ -20,6 +20,14 @@
 
 #include "stm32hal.h"
 
+// they tell which IRQ executes the FOC
+#ifdef STM32HAL_BOARD_AMCBLDC
+#include "embot_hw_motor_focirq_amcbldc.h"
+#endif
+#ifdef STM32HAL_BOARD_AMC2C
+#include "embot_hw_motor_focirq_amc2c.h"
+#endif
+
 #define rtw_mutex_init()
 #define rtw_mutex_destroy()
 
@@ -33,10 +41,10 @@ inline void rtw_mutex_lock(void)
     if(false == IsException())
     {
     #ifdef STM32HAL_BOARD_AMCBLDC
-        NVIC_DisableIRQ(DMA1_Channel2_IRQn);
+        NVIC_DisableIRQ(embot::hw::motor::bsp::amcbldc::IRQfoc);
     #endif    
     #ifdef STM32HAL_BOARD_AMC2C
-        NVIC_DisableIRQ(BDMA_Channel2_IRQn);
+        NVIC_DisableIRQ(embot::hw::motor::bsp::amc2c::IRQfoc);
     #endif
     }  
 }
@@ -46,10 +54,10 @@ inline void rtw_mutex_unlock(void)
     if(false == IsException())
     {
     #ifdef STM32HAL_BOARD_AMCBLDC
-        NVIC_EnableIRQ(DMA1_Channel2_IRQn);
+        NVIC_EnableIRQ(embot::hw::motor::bsp::amcbldc::IRQfoc);
     #endif
     #ifdef STM32HAL_BOARD_AMC2C
-        NVIC_EnableIRQ(BDMA_Channel2_IRQn);
+        NVIC_EnableIRQ(embot::hw::motor::bsp::amc2c::IRQfoc);
     #endif
     }
 }

@@ -35,6 +35,7 @@
 // --------------------------------------------------------------------------------------------------------------------
 
 #include "embot_hw_bsp_amc2c_config.h"
+#include "embot_hw_motor_focirq_amc2c.h"
 
 // --------------------------------------------------------------------------------------------------------------------
 // - all the rest
@@ -190,7 +191,7 @@ adcm_Internals _adcm_internals {};
 // {c1, c2, c3} are in adc units [0, 64k)
 // so, we need to transform them into currents expressed in milli-ampere
     // and call the callback imposed by the embot::hw::motor::setCallbackOnCurrents()
-void adcm_on_acquisition_of_currents(uint16_t c1, uint16_t c2, uint16_t c3)
+void adcm_process_currents(uint16_t c1, uint16_t c2, uint16_t c3)
 {
     // important note: {{c1, c2, c3} are in adc units [0, 64k). no conversion yet. 
     Currents currents = 
@@ -201,6 +202,48 @@ void adcm_on_acquisition_of_currents(uint16_t c1, uint16_t c2, uint16_t c3)
     };
     _adcm_internals.config.oncurrents.execute(&currents);         
 }   
+    
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+
+// what the handler of the DMA gives to the software interrupt
+struct adcm_Mailbox
+{
+    volatile uint16_t c1 {0};
+    volatile uint16_t c2 {0};
+    volatile uint16_t c3 {0};
+
+    constexpr adcm_Mailbox() = default;
+};
+
+adcm_Mailbox _adcm_mailbox {};
+
+// executed by the handler of the DMA: it must be short
+void adcm_on_acquisition_of_currents(uint16_t c1, uint16_t c2, uint16_t c3)
+{
+    _adcm_mailbox.c1 = c1;
+    _adcm_mailbox.c2 = c2;
+    _adcm_mailbox.c3 = c3;
+    NVIC_SetPendingIRQ(embot::hw::motor::bsp::amc2c::IRQfoc);
+}
+
+// executed by the software interrupt: conversion of the currents and then the callback, so the FOC
+void adcm_on_softirq()
+{
+    const uint16_t c1 {_adcm_mailbox.c1};
+    const uint16_t c2 {_adcm_mailbox.c2};
+    const uint16_t c3 {_adcm_mailbox.c3};
+    adcm_process_currents(c1, c2, c3);
+}
+
+#else
+
+// executed by the handler of the DMA
+void adcm_on_acquisition_of_currents(uint16_t c1, uint16_t c2, uint16_t c3)
+{
+    adcm_process_currents(c1, c2, c3);
+}
+
+#endif
     
 bool init(const Configuration &config)
 {
@@ -274,6 +317,21 @@ bool deinit()
     
     
 } // namespace embot::hw::motor::adc {
+
+
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+
+// it is the handler of embot::hw::motor::bsp::amc2c::IRQfoc. keep them aligned
+static_assert(SPDIF_RX_IRQn == embot::hw::motor::bsp::amc2c::IRQfoc, "the handler of the FOC is not the one of IRQfoc");
+
+extern "C" void SPDIF_RX_IRQHandler(void)
+{
+
+    embot::hw::motor::adc::adcm_on_softirq();
+
+}
+
+#endif
 
 
 namespace embot::hw::motor::enc {

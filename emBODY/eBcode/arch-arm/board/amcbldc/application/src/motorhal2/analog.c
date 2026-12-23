@@ -28,6 +28,7 @@
 #include "stm32hal.h"
 
 #include "pwm.h"
+#include "embot_hw_motor_focirq_amcbldc.h"
 
 #if !defined(MOTORHALCONFIG_DONTUSE_FLASH)
 #include "flash.h"
@@ -566,6 +567,11 @@ HAL_StatusTypeDef analogInit(void)
                 // forse non serve ...
 //				__HAL_DMA_ENABLE_IT(hadc1.DMA_Handle, DMA_IT_TC);
 //				__HAL_DMA_ENABLE_IT(hadc2.DMA_Handle, DMA_IT_TC);
+#if defined(EMBOT_ENABLE_hw_motor_FOCinsoftirq)
+                /* the software interrupt which executes the FOC. the DMA sets it pending as soon as it starts */
+                HAL_NVIC_SetPriority(embot::hw::motor::bsp::amcbldc::IRQfoc, embot::hw::motor::bsp::amcbldc::IRQfocpriority, 0);
+                HAL_NVIC_EnableIRQ(embot::hw::motor::bsp::amcbldc::IRQfoc);
+#endif
 				/* Enable the ADC in DMA mode */
 #if defined(MOTORHAL_changes)
                 // applied proper cast + () around sizeof() to prevent errors and warnings

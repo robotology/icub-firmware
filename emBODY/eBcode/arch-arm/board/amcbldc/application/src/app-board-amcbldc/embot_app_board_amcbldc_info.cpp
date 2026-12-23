@@ -30,7 +30,7 @@ namespace embot::app::board::amcbldc::info {
     
     constexpr embot::prot::can::applicationInfo applInfo 
     {   
-        embot::prot::can::versionOfAPPLICATION {4, 2, 1},    
+        embot::prot::can::versionOfAPPLICATION {4, 2, 2},    
         embot::prot::can::versionOfCANPROTOCOL {2, 0}   
     };
 
